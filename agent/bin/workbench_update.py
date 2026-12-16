@@ -23,7 +23,7 @@
 环境变量
 --------
 PI_UPDATE_CHECK=off      关闭自动提示（扩展读这个）
-PI_UPDATE_REPO           owner/name，默认 qiuliang-liangqiu/pi-deepseek-v1
+PI_UPDATE_REPO           owner/name，默认 qiuliang-liangqiu/Palingenesis
 PI_UPDATE_BRANCH         默认 main
 PI_UPDATE_URL            直接指定 VERSION 的 URL（自建镜像 / 测试用）
 PI_UPDATE_TTL            检查缓存秒数，默认 21600（6 小时）
@@ -59,7 +59,7 @@ import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 
-DEFAULT_REPO = "qiuliang-liangqiu/pi-deepseek-v1"
+DEFAULT_REPO = "qiuliang-liangqiu/Palingenesis"
 DEFAULT_BRANCH = "main"
 VERSION_REL = "agent/VERSION"
 MANIFEST_REL = "agent/.workbench.json"

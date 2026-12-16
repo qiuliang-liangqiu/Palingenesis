@@ -6,11 +6,11 @@
 #   bash scripts/prereq.sh --install --yes   # 不问
 #
 # 远程一行（不需要先 git clone）：
-#   curl -fsSL https://raw.githubusercontent.com/qiuliang-liangqiu/pi-deepseek-v1/main/scripts/prereq.sh | bash -s -- --install
+#   curl -fsSL https://raw.githubusercontent.com/qiuliang-liangqiu/Palingenesis/main/scripts/prereq.sh | bash -s -- --install
 set -euo pipefail
 
 # 多个镜像：raw 在国外最快，jsdelivr 在国内可用（实测 raw 会超时）
-OWNER_REPO="${PI_REPO_SLUG:-qiuliang-liangqiu/pi-deepseek-v1}"
+OWNER_REPO="${PI_REPO_SLUG:-qiuliang-liangqiu/Palingenesis}"
 BRANCH="${PI_BRANCH:-main}"
 MIRRORS=(
   "https://raw.githubusercontent.com/$OWNER_REPO/$BRANCH"

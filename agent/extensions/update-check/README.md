@@ -1,6 +1,6 @@
 # update-check
 
-自动检测 [pi-agent workbench](https://github.com/qiuliang-liangqiu/pi-deepseek-v1) 的新版本。
+自动检测 [pi-agent workbench](https://github.com/qiuliang-liangqiu/Palingenesis) 的新版本。
 
 - **版本源**：仓库里的 `agent/VERSION`；安装/更新后同一个文件在 `~/.pi/agent/VERSION`。
 - **内容源**：仓库里的 `agent/.workbench.json`（每个受管文件的 sha256，随 release 一起提交）。
@@ -27,7 +27,7 @@
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `PI_UPDATE_CHECK` | `on` | `off` 关闭自动检查（命令仍可用） |
-| `PI_UPDATE_REPO` | `qiuliang-liangqiu/pi-deepseek-v1` | `owner/name` |
+| `PI_UPDATE_REPO` | `qiuliang-liangqiu/Palingenesis` | `owner/name` |
 | `PI_UPDATE_BRANCH` | `main` | 分支 |
 | `PI_UPDATE_URL` | — | 直接指定 `VERSION` 的 URL（镜像/测试） |
 | `PI_UPDATE_MANIFEST_URL` | — | 直接指定 `.workbench.json` 的 URL（本地联调/镜像；优先级最高） |

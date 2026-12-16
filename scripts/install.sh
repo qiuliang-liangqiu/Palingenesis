@@ -6,12 +6,12 @@
 #   bash scripts/install.sh --dry-run        # 只看会做什么
 #
 # 也可以直接远程跑（会自动把仓库拉到 ~/pi-agent）：
-#   curl -fsSL https://raw.githubusercontent.com/qiuliang-liangqiu/pi-deepseek-v1/main/scripts/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/qiuliang-liangqiu/Palingenesis/main/scripts/install.sh | bash
 #
 # 所有参数原样传给 scripts/bootstrap.sh。
 set -euo pipefail
 
-SLUG="${PI_REPO_SLUG:-qiuliang-liangqiu/pi-deepseek-v1}"
+SLUG="${PI_REPO_SLUG:-qiuliang-liangqiu/Palingenesis}"
 BRANCH="${PI_BRANCH:-main}"
 SSH_URL="git@github.com:${SLUG}.git"
 HTTPS_URL="https://github.com/${SLUG}.git"
@@ -28,7 +28,7 @@ if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
   SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
 
-PY_OR_PY3="$(command -v python3 || command -v python || true)"
+PY_OR_PY3="$(command -v python3 || true)"; "$PY_OR_PY3" -c "import sys" >/dev/null 2>&1 || PY_OR_PY3="$(command -v python || true)"
 if [ -n "$SELF" ] && [ -f "$SELF/bootstrap.sh" ]; then
   REPO_ROOT="$(cd "$SELF/.." && pwd)"
 else

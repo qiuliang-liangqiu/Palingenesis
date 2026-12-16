@@ -39,7 +39,7 @@ curl -fsSL https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@main/scrip
 
 ```bash
 git clone https://github.com/qiuliang-liangqiu/Palingenesis.git
-cd pi-deepseek
+cd Palingenesis
 
 python scripts/prereq.py              # 检查环境
 python scripts/prereq.py --install    # 缺什么装什么（会先问）

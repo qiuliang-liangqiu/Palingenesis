@@ -61,7 +61,8 @@ echo "    agent: $DEST"
 c "1;36" "\n[1/6] prerequisites"
 PY=""
 for candidate in python3 python; do
-  if command -v "$candidate" >/dev/null 2>&1; then PY="$candidate"; break; fi
+  # Windows Git-Bash ships a "python3" shim that only opens the Store; probe it.
+  if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c "import sys" >/dev/null 2>&1; then PY="$candidate"; break; fi
 done
 [ -n "$PY" ] || die "python3 not found (needed by bin/*.py and toolbox)"
 PYVER="$($PY -c 'import sys;print("%d.%d"%sys.version_info[:2])')"

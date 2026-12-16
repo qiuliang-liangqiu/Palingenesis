@@ -5,7 +5,7 @@
 #   bash scripts/purge-cdn.sh            # purge the files users fetch
 #   bash scripts/purge-cdn.sh --all      # purge everything under scripts/
 set -euo pipefail
-SLUG="${PI_REPO_SLUG:-qiuliang-liangqiu/pi-deepseek-v1}"
+SLUG="${PI_REPO_SLUG:-qiuliang-liangqiu/Palingenesis}"
 BRANCH="${PI_BRANCH:-main}"
 BASE="https://purge.jsdelivr.net/gh/${SLUG}@${BRANCH}"
 FILES=(scripts/install.sh scripts/install.ps1 scripts/prereq.sh scripts/update.sh)

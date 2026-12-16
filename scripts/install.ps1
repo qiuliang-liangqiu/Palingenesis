@@ -5,7 +5,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -DryRun
 #
 # Remote one-liner (no clone needed):
-#   irm https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/pi-deepseek-v1@main/scripts/install.ps1 | iex
+#   irm https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@main/scripts/install.ps1 | iex
 #
 # Env vars work too (useful for the piped form, where flags are not available):
 #   PI_API=1 PI_TOOLS=1 PI_YES=1 PI_DRYRUN=1
@@ -20,7 +20,7 @@ param(
     [switch]$DryRun,
     [switch]$Minimal,
     [string]$KeyFile = "",
-    [string]$RepoUrl = "https://github.com/qiuliang-liangqiu/pi-deepseek-v1.git",
+    [string]$RepoUrl = "https://github.com/qiuliang-liangqiu/Palingenesis.git",
     [string]$WorkDir = "$HOME\pi-agent",
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$Rest
@@ -67,9 +67,9 @@ if (-not $root) {
         $base = ($RepoUrl -replace '\.git$', '') -replace '^https://github\.com/', 'https://codeload.github.com/'
         $zipUrl = "$base/zip/refs/heads/main"
         Say "== downloading $zipUrl"
-        $zip = Join-Path $env:TEMP "pi-deepseek.zip"
+        $zip = Join-Path $env:TEMP "Palingenesis.zip"
         Invoke-WebRequest -Uri $zipUrl -OutFile $zip -UseBasicParsing
-        $tmp = Join-Path $env:TEMP ("pi-deepseek-" + [guid]::NewGuid().ToString("N"))
+        $tmp = Join-Path $env:TEMP ("Palingenesis-" + [guid]::NewGuid().ToString("N"))
         Expand-Archive -Path $zip -DestinationPath $tmp -Force
         $inner = Get-ChildItem $tmp -Directory | Select-Object -First 1
         New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
