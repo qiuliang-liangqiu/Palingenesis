@@ -30,11 +30,20 @@ if (-not $Py) { Write-Host "python not found" -ForegroundColor Red; exit 1 }
 
 if (-not $NoPull -and (Test-Path (Join-Path $Repo ".git"))) {
     Write-Host "== git pull (fast-forward only)"
-    try {
-        git -C $Repo pull --ff-only --quiet
+    git -C $Repo pull --ff-only --quiet
+    if ($LASTEXITCODE -eq 0) {
         Write-Host ("   " + (git -C $Repo log --oneline -1))
-    } catch {
-        Write-Host "   ! pull failed (local changes or network); using current checkout" -ForegroundColor Yellow
+    } else {
+        $br = (git -C $Repo rev-parse --abbrev-ref HEAD 2>$null)
+        if (-not $br) { $br = "main" }
+        Write-Host "   ! pull failed, trying fetch + reset to origin/$br" -ForegroundColor Yellow
+        git -C $Repo fetch --depth 1 origin $br --quiet
+        if ($LASTEXITCODE -eq 0) { git -C $Repo reset --hard FETCH_HEAD --quiet }
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host ("   " + (git -C $Repo log --oneline -1))
+        } else {
+            Write-Host "   ! sync failed (local changes or network); using current checkout" -ForegroundColor Yellow
+        }
     }
 }
 

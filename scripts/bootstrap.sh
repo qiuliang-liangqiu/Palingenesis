@@ -5,11 +5,12 @@
 #   bash scripts/bootstrap.sh --dry-run    # show what would happen
 #   bash scripts/bootstrap.sh --no-smoke   # skip smoke tests
 #   bash scripts/bootstrap.sh --yes        # non-interactive (no prompts)
-#   bash scripts/bootstrap.sh --minimal    # agent layer only: no PI_WORKBENCH, no toolbox smoke
+#   bash scripts/bootstrap.sh --minimal    # agent layer only: no PI_WORKBENCH, no tools/knowledge/prereq-install
 #   bash scripts/bootstrap.sh --api        # after install: configure the API key + verify (one step)
 #   bash scripts/bootstrap.sh --api --key-file ~/k.txt --provider deepseek --model deepseek-flash
-#   bash scripts/bootstrap.sh --tools      # 装完后：检查并（问过后）安装推荐工具
-#   bash scripts/bootstrap.sh --prereq      # 缺啥装啥（python/node/npm/pi/git）
+#   bash scripts/bootstrap.sh --tools      # 默认自动装工具；--no-tools / --no-sudo 可关
+#   bash scripts/bootstrap.sh --no-prereq --no-knowledge --no-sudo
+#   bash scripts/bootstrap.sh --rebuild-knowledge   # 强制重建 cve.db / threat-kb.db
 #   bash scripts/bootstrap.sh --update      # 已有安装：增量覆盖（不碰 auth/settings）
 #   bash scripts/bootstrap.sh --reinstall   # 已有安装：整体重装（仍会备份旧目录）
 #
@@ -50,7 +51,7 @@ while [ $# -gt 0 ]; do
     *) echo "unknown flag: $1" >&2; exit 2 ;;
   esac
 done
-if [ "$MINIMAL" = 1 ]; then TOOLS=0; KNOWLEDGE=0; fi
+if [ "$MINIMAL" = 1 ]; then TOOLS=0; KNOWLEDGE=0; PREREQ_AUTO=0; fi
 
 c() { printf '\033[%sm%b\033[0m\n' "$1" "$2"; }
 ok() { c "32" "  ✓ $*"; }

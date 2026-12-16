@@ -39,7 +39,7 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Dest     = if ($env:PI_AGENT_DIR) { $env:PI_AGENT_DIR } else { Join-Path $HOME ".pi\agent" }
 $Stamp    = Get-Date -Format "yyyyMMdd-HHmmss"
 $Backup   = Join-Path $Dest "backups\$Stamp-install"
-$DoPrereq = -not $NoPrereq
+$DoPrereq = (-not $NoPrereq) -and (-not $Minimal)
 $DoTools  = (-not $NoTools) -and (-not $Minimal)
 $DoKnowledge = (-not $NoKnowledge) -and (-not $Minimal)
 

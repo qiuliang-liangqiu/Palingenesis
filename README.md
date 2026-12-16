@@ -33,7 +33,7 @@ powershell -c "irm https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@ma
 curl -fsSL https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@main/scripts/install.sh | bash
 ```
 
-再跑一次同样的命令就是增量更新。
+再跑一次同样的命令就是增量更新。安装脚本默认跟随 `main` 最新提交（不锁 release）；已有仓库会先 `git pull`，非 git 的 zip 安装会重新下载最新 zip。`irm | iex` 管道模式用环境变量关掉某项：`$env:PI_NO_TOOLS="1"; $env:PI_NO_KNOWLEDGE="1"; powershell -c "irm ... | iex"`；Linux 管道后直接传参：`curl ... | bash -s -- --no-tools --no-knowledge`。
 
 想一步一步来：
 
@@ -63,7 +63,7 @@ export TSEC_BASE_URL=https://<your-platform-host>
 export TSEC_TOKEN=<platform-token>
 ```
 
-重启 pi 或 `/reload` 生效。更新用 `bash scripts/update.sh --dry-run` 先看计划，再 `bash scripts/update.sh`；自己改过的文件可以用 `--keep-local` 保留。
+重启 pi 或 `/reload` 生效。更新用 `bash scripts/update.sh --dry-run` 先看计划，再 `bash scripts/update.sh`（Windows 用 `powershell -ExecutionPolicy Bypass -File scripts\update.ps1`）；两者都会先拉最新 `main`，自己改过的文件可以用 `--keep-local` / `-KeepLocal` 保留。
 
 ## 为什么用 DeepSeek
 

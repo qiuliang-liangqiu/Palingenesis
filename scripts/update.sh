@@ -28,8 +28,15 @@ if [ "$PULL" = 1 ] && [ -d "$REPO/.git" ]; then
   if git -C "$REPO" pull --ff-only --quiet 2>/tmp/pi-update-pull.log; then
     echo "   $(git -C "$REPO" log --oneline -1)"
   else
-    echo "   ! pull 失败（本地有改动或网络问题），继续用当前 checkout："
-    sed 's/^/     /' /tmp/pi-update-pull.log | head -3
+    BR="$(git -C "$REPO" rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)"
+    echo "   ! pull 失败，尝试 fetch + reset 到 origin/$BR"
+    if git -C "$REPO" fetch --depth 1 origin "$BR" --quiet 2>>/tmp/pi-update-pull.log \
+       && git -C "$REPO" reset --hard FETCH_HEAD --quiet; then
+      echo "   $(git -C "$REPO" log --oneline -1)"
+    else
+      echo "   ! 同步失败（本地有改动或网络问题），继续用当前 checkout："
+      sed 's/^/     /' /tmp/pi-update-pull.log | head -3
+    fi
   fi
 fi
 
