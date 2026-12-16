@@ -4,7 +4,9 @@
 #   ... -DryRun          show what would happen
 #   ... -NoSmoke         skip smoke tests
 #   ... -Yes             non-interactive
-#   ... -Minimal         agent layer only: no PI_WORKBENCH, no toolbox smoke
+#   ... -Minimal         agent layer only: no PI_WORKBENCH, no toolbox smoke, no tools/knowledge
+#   ... -NoPrereq/-NoTools/-NoKnowledge   skip auto dependency/tool/knowledge installation
+#   ... -RebuildKnowledge  force rebuild cve.db / threat-kb.db
 #
 # Idempotent. Never touches auth.json / settings.json / mcp.json
 # (settings.json is only created from examples/ when missing).
@@ -23,6 +25,11 @@ param(
     [switch]$Tools,
     [switch]$ToolsAll,
     [switch]$Prereq,
+    [switch]$NoPrereq,
+    [switch]$NoTools,
+    [switch]$NoKnowledge,
+    [switch]$RebuildKnowledge,
+    [switch]$NoSudo,
     [switch]$Update,
     [switch]$Reinstall
 )
@@ -32,6 +39,9 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Dest     = if ($env:PI_AGENT_DIR) { $env:PI_AGENT_DIR } else { Join-Path $HOME ".pi\agent" }
 $Stamp    = Get-Date -Format "yyyyMMdd-HHmmss"
 $Backup   = Join-Path $Dest "backups\$Stamp-install"
+$DoPrereq = -not $NoPrereq
+$DoTools  = (-not $NoTools) -and (-not $Minimal)
+$DoKnowledge = (-not $NoKnowledge) -and (-not $Minimal)
 
 function Write-Step($n, $msg) { Write-Host "`n[$n/6] $msg" -ForegroundColor Cyan }
 function Ok($msg)   { Write-Host "  [ok] $msg"   -ForegroundColor Green }
@@ -68,10 +78,11 @@ if (Test-Path $pre) {
     & $Python $pre --quiet 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Warn "前置不完整（python/node/npm/pi/disk/network） - 跑 python scripts\prereq.py 看详情"
-        if ($Prereq -and -not $DryRun) {
-            $pargs = @("--install")
-            if ($Yes) { $pargs += "--yes" }
+        if ($DoPrereq -and -not $DryRun) {
+            $pargs = @("--install", "--yes")
             & $Python $pre @pargs
+            & $Python $pre --quiet 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { Ok "prereq: complete now" } else { Warn "prereq still incomplete" }
         } else {
             Write-Host "      自动安装：powershell -File scripts\bootstrap.ps1 -Prereq"
         }
@@ -306,28 +317,42 @@ if ($Api) {
     }
 }
 
-# ---------------------------------------------------------------- 8. tools (optional)
-if (-not $Tools -and -not $Yes -and -not $DryRun -and -not [Console]::IsInputRedirected) {
-    $st0 = Join-Path $RepoRoot "scripts\setup-tools.py"
-    if (Test-Path $st0) {
-        $a = Read-Host "  现在挑一个目标系统安装工具吗？（Windows / WSL / VM） [y/N]"
-        if ($a -match '^[yY]') { $Tools = $true }
-    }
-}
-if ($Tools) {
-    Write-Host "`n[8/8] tools (-Tools)" -ForegroundColor Cyan
+# ---------------------------------------------------------------- 8. tools (auto)
+if ($DoTools) {
+    Write-Host "`n[8/9] tools (auto)" -ForegroundColor Cyan
     $st = Join-Path $RepoRoot "scripts\setup-tools.py"
     if (-not (Test-Path $st)) {
         Warn "scripts\setup-tools.py not found - skipping"
     } else {
-        $targs = @()
-        if ($Yes -or $DryRun) { $targs += "--auto" }
-        if ($DryRun) { $targs += "--dry-run" }
-        if ($Yes) { $targs += "--yes" }
+        $targs = @("--auto")
+        if ($DryRun) { $targs += "--dry-run" } else { $targs += "--yes" }
+        if (-not $NoSudo) { $targs += "--allow-sudo" }
         if ($ToolsAll) { $targs += "--all-groups" }
         & $Python $st @targs
         if ($LASTEXITCODE -ne 0) { Warn "setup-tools reported problems" }
     }
+} elseif ($Minimal -or $NoTools) {
+    Warn "tools skipped (-NoTools/-Minimal)"
+}
+
+# ---------------------------------------------------------------- 9. knowledge (auto)
+if ($DoKnowledge) {
+    Write-Host "`n[9/9] knowledge (CVE / Threat-KB)" -ForegroundColor Cyan
+    $sk = Join-Path $RepoRoot "scripts\setup_knowledge.py"
+    if (-not (Test-Path $sk)) {
+        Warn "scripts\setup_knowledge.py not found - skipping"
+    } elseif ($DryRun) {
+        $kargs = @("--agent-dir", $Dest)
+        if ($RebuildKnowledge) { $kargs += "--force" }
+        Write-Host "    [dry-run] $Python $sk $($kargs -join ' ')"
+    } else {
+        $kargs = @("--agent-dir", $Dest)
+        if ($RebuildKnowledge) { $kargs += "--force" }
+        & $Python $sk @kargs
+        if ($LASTEXITCODE -ne 0) { Warn "knowledge build failed - run: python scripts\setup_knowledge.py --agent-dir `"$Dest`"" }
+    }
+} elseif ($Minimal -or $NoKnowledge) {
+    Warn "knowledge skipped (-NoKnowledge/-Minimal)"
 }
 
 # ---------------------------------------------------------------- summary

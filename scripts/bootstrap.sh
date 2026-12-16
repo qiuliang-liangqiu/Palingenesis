@@ -20,7 +20,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="${PI_AGENT_DIR:-$HOME/.pi/agent}"
 DRY=0; SMOKE=1; YES=0; MINIMAL=0; API=0; KEY_FILE=""; PROVIDER="deepseek"; MODEL="deepseek-flash"; BASE_URL=""; VERIFY=1
-TOOLS=0; TOOLS_ALL=0; ALLOW_SUDO=0; PREREQ=0; MODE=auto; WIN_GAPS=""
+TOOLS=1; TOOLS_ALL=0; ALLOW_SUDO=1; PREREQ=0; PREREQ_AUTO=1; KNOWLEDGE=1; KNOWLEDGE_FORCE=0; MODE=auto; WIN_GAPS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY=1; shift ;;
@@ -37,7 +37,12 @@ while [ $# -gt 0 ]; do
     --tools) TOOLS=1; shift ;;
     --tools-all) TOOLS=1; TOOLS_ALL=1; shift ;;
     --allow-sudo) ALLOW_SUDO=1; shift ;;
-    --prereq) PREREQ=1; shift ;;
+    --prereq) PREREQ=1; PREREQ_AUTO=1; shift ;;
+    --no-prereq) PREREQ_AUTO=0; shift ;;
+    --no-tools) TOOLS=0; shift ;;
+    --no-sudo) ALLOW_SUDO=0; shift ;;
+    --no-knowledge) KNOWLEDGE=0; shift ;;
+    --rebuild-knowledge) KNOWLEDGE=1; KNOWLEDGE_FORCE=1; shift ;;
     --win-gaps) WIN_GAPS="${2:-}"; shift; shift ;;
     --update) MODE=update; shift ;;
     --reinstall) MODE=install; shift ;;
@@ -45,6 +50,7 @@ while [ $# -gt 0 ]; do
     *) echo "unknown flag: $1" >&2; exit 2 ;;
   esac
 done
+if [ "$MINIMAL" = 1 ]; then TOOLS=0; KNOWLEDGE=0; fi
 
 c() { printf '\033[%sm%b\033[0m\n' "$1" "$2"; }
 ok() { c "32" "  ✓ $*"; }
@@ -74,8 +80,10 @@ esac
 if [ -f "$REPO_ROOT/scripts/prereq.py" ]; then
   if ! "$PY" "$REPO_ROOT/scripts/prereq.py" --quiet >/dev/null 2>&1; then
     warn "前置不完整（python/node/npm/pi/磁盘/网络），详见：python scripts/prereq.py"
-    if [ "$PREREQ" = 1 ] && [ "$DRY" = 0 ]; then
-      "$PY" "$REPO_ROOT/scripts/prereq.py" --install $( [ "$YES" = 1 ] && echo --yes )
+    if { [ "$PREREQ" = 1 ] || [ "$PREREQ_AUTO" = 1 ]; } && [ "$DRY" = 0 ]; then
+      ok "auto-installing missing prerequisites ..."
+      "$PY" "$REPO_ROOT/scripts/prereq.py" --install --yes || warn "prereq install failed — see: python scripts/prereq.py"
+      "$PY" "$REPO_ROOT/scripts/prereq.py" --quiet >/dev/null 2>&1 && ok "prereq: complete now" || warn "prereq still incomplete"
     else
       echo "      自动安装：bash scripts/bootstrap.sh --prereq"
     fi
@@ -297,31 +305,35 @@ if [ "$API" = 1 ]; then
 fi
 
 # ---------------------------------------------------------------- 8. tools (optional)
-# 交互安装时主动问一句，免得用户以为"装完就全好了"
-if [ "$TOOLS" = 0 ] && [ "$YES" = 0 ] && [ "$DRY" = 0 ] && [ -t 0 ]    && [ -f "$REPO_ROOT/scripts/setup-tools.py" ]; then
-  printf "  现在挑一个目标系统安装工具吗？（Windows / WSL / VM） [y/N] "
-  read -r _ans || _ans=""
-  case "$_ans" in y|Y|yes|YES) TOOLS=1 ;; esac
-fi
 if [ "$TOOLS" = 1 ]; then
   c "1;36" "
-[8/8] tools（--tools）"
+[8/9] tools（auto）"
   ST="$REPO_ROOT/scripts/setup-tools.py"
   if [ ! -f "$ST" ]; then
     warn "scripts/setup-tools.py not found (partial download?) — skipping"
   else
-    TARGS=()
+    TARGS=(--auto --yes)
     [ "$TOOLS_ALL" = 1 ] && TARGS+=(--all-groups)
     [ "$DRY" = 1 ] && TARGS+=(--dry-run)
-    [ "$YES" = 1 ] && TARGS+=(--yes)
     [ "$ALLOW_SUDO" = 1 ] && TARGS+=(--allow-sudo)
     [ -n "$WIN_GAPS" ] && TARGS+=(--win-gaps "$WIN_GAPS")
-    # 交互安装时把控制权交给选择菜单；非交互默认当前系统
-    if [ "$YES" = 1 ] || [ "$DRY" = 1 ]; then
-      TARGS+=(--auto)
-    fi
     "$PY" "$ST" "${TARGS[@]}" || warn "setup-tools reported problems — run it again to see details"
   fi
+fi
+
+# ---------------------------------------------------------------- knowledge
+if [ "$KNOWLEDGE" = 1 ] && [ -f "$REPO_ROOT/scripts/setup_knowledge.py" ]; then
+  c "1;36" "
+[9/9] knowledge（CVE / Threat-KB）"
+  KARGS=(--agent-dir "$DEST")
+  [ "$KNOWLEDGE_FORCE" = 1 ] && KARGS+=(--force)
+  if [ "$DRY" = 1 ]; then
+    echo "    [dry-run] $PY $REPO_ROOT/scripts/setup_knowledge.py ${KARGS[*]}"
+  else
+    "$PY" "$REPO_ROOT/scripts/setup_knowledge.py" "${KARGS[@]}" || warn "knowledge build failed — run: python scripts/setup_knowledge.py --agent-dir $DEST"
+  fi
+elif [ "$KNOWLEDGE" = 0 ]; then
+  warn "knowledge build skipped (--no-knowledge/--minimal)"
 fi
 
 # ---------------------------------------------------------------- summary

@@ -1,9 +1,9 @@
 {
   "schema": "workbench/1",
-  "commit": "9d74721",
+  "commit": "551bff2",
   "version": "2.0.0",
   "repo": "<repo>",
-  "installed_at": "2026-12-16T20:53:59",
+  "installed_at": "2026-12-16T21:06:32",
   "files": {
     "AGENTS.md": "6dcd734e602d594cfc042791d19b765778889389875245b71d3683b9cfbcbb87",
     "VERSION": "c28fcca53637bc88e124af1725df13cb98c69dedefd62fb3cdbe1cdb6b760624",
@@ -143,6 +143,7 @@
     "extensions/web/README.md": "4d0e682a5268ee661651fbdf865b8b507980f1badc52c86a86b63278637ba63e",
     "extensions/web/index.ts": "70fa6f58a04eca6367f44549306a0996e758997076e51ff04cceafb206fc5989",
     "knowledge/SYNC-2026-11-18.md": "8a836f7e146b7b232e691d69ac9d55af4dd203383b6228be1d9fc4b037c60f93",
+    "knowledge/nuclei-cve-map.json": "5801cd77264c9cb64c0e330503c91b5dbc26b51395ae4cc6c3334f5e093529da",
     "knowledge/tsec-README.md": "66f9c1b57c97f3da95d930bf55e89fd2803782bbcfb6c92c51a91f5e6db1eb25",
     "prompts/implement-and-review.md": "019ba4bf42d596ea03fc4564be5b2cc55a06227c95db19a4d5a5bb96697a75f9",
     "prompts/implement.md": "65462de33c97ac1372cfed270dad9af164605b05028c069dd4c013ff9792675b",

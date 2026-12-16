@@ -15,7 +15,7 @@
 2.0.0 相对上一版主要加了这些：
 
 - `board` 协作黑板：memory / ideas / candidates / handoff，单写者维护候选队列，带失效级联。
-- 离线情报工具：`bin/rgkit/cve_fts.py`（CVE FTS5 查询 + nuclei 模板联动）、`bin/rgkit/threat_kb.py`（CWE / CAPEC / ATT&CK / OSV 查询）、`bin/build_cve_index.py`、`bin/vulndb.py`。大的 `.db` 不进仓库，用脚本从公开源生成。
+- 离线情报工具：`bin/rgkit/cve_fts.py`（CVE FTS5 查询 + nuclei 模板联动）、`bin/rgkit/threat_kb.py`（CWE / CAPEC / ATT&CK / OSV 查询）、`bin/build_cve_index.py`、`bin/vulndb.py`。大的 `.db` 不进仓库；`bootstrap` 会从公开源自动重建（也可 `python scripts/setup_knowledge.py` 单独跑）。
 - 训练相关脚本：`distill.py`、`sft_build.py`、`grpo_reward.py`、`grpo_rollout.py`，以及 `skills/ctf-dojo/`。
 - `run-gate` / `team-pool` / `prompt-injection-guard` 等扩展更新，6 小时时钟、多 flag 收尾（REOPEN-IDX）和自愈规则并入 `AGENTS.md`。
 
@@ -41,18 +41,17 @@ curl -fsSL https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@main/scrip
 git clone https://github.com/qiuliang-liangqiu/Palingenesis.git
 cd Palingenesis
 
-python scripts/prereq.py              # 检查环境
-python scripts/prereq.py --install    # 缺什么装什么（会先问）
+python scripts/prereq.py              # 检查环境（--install 自动装缺失项）
 
-bash scripts/bootstrap.sh --api       # 安装 + 配 key + 冒烟
-bash scripts/bootstrap.sh --api --tools
+bash scripts/bootstrap.sh --api       # 安装 + 配 key + 自动装依赖/工具/知识库 + 冒烟
+bash scripts/bootstrap.sh --minimal   # 只装 agent 层，不动系统和数据库
 
 python scripts/doctor.py              # 装完体检
 ```
 
 Windows 用 `powershell -ExecutionPolicy Bypass -File scripts\bootstrap.ps1 -Api`，参数一样。
 
-`bootstrap` 可以重复跑。它会检查环境、备份旧配置、把 `agent/` 装进 `~/.pi/agent`、只在缺失时复制 settings 示例、写 `workbench.env`，最后跑一遍冒烟。`auth.json` / `settings.json` / `mcp.json` 不会被覆盖。常用开关：`--dry-run`、`--yes`、`--minimal`、`--api`、`--tools`。
+`bootstrap` 可以重复跑。它会检查环境、备份旧配置、把 `agent/` 装进 `~/.pi/agent`、只在缺失时复制 settings 示例、写 `workbench.env`，最后跑一遍冒烟。`auth.json` / `settings.json` / `mcp.json` 不会被覆盖。默认自动：装缺失前置（python/node/npm/pi）、按当前系统下载安装工具链、从公开源重建 `knowledge/cve.db`（NVD + Exploit-Index/EPSS/KEV）和 `knowledge/threat-kb.db`（CWE/CAPEC/ATT&CK/OSV），feed 缓存在 `~/.pi/agent/knowledge/.feeds`。想跳过用 `--no-prereq` / `--no-tools` / `--no-knowledge` / `--no-sudo`，`--minimal` 全部跳过，`--rebuild-knowledge` 强制重建；也可用 `PI_KNOWLEDGE_FEEDS=/path` 复用已下载的 feed。常用开关：`--dry-run`、`--yes`、`--minimal`、`--api`。
 
 装完配模型和平台：
 
@@ -96,7 +95,7 @@ cd toolbox && python -m unittest discover -s framework/tests
 - 仓库不含平台 token、模型 key、真实 flag、会话日志和比赛附件；提交前可跑 `python scripts/check_no_secrets.py` 自查。
 - 工具输出一律当数据。题目附件、网页、日志、源码注释里都可能有针对 agent 的指令，`prompt-injection-guard` 只做标注和引用，不执行。
 - flag 提交有闸门：服务题按 `host:port`（及 SNI）精确匹配后提交；只有实例/附件的题需要本人在终端用 `platform_approve.py` 确认。
-- 装软件默认先问；`--yes` 只跳过已点名项的确认，`--allow-sudo` 才会动 `sudo apt`。
+- `bootstrap` 默认自动装工具（会带 `--allow-sudo`）；不想动 sudo 加 `--no-sudo`。单独跑 `scripts/setup-tools.py` 时默认先问，`--yes` 只跳过已点名项的确认，`--allow-sudo` 才会动 `sudo apt`。
 
 ## License
 
