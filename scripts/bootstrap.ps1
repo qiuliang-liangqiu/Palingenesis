@@ -50,12 +50,16 @@ if ($DryRun) { Warn "dry-run: nothing will be written" }
 # ---------------------------------------------------------------- 1. prerequisites
 Write-Step 1 "prerequisites"
 $Python = $null
+$PyVer = ""
 foreach ($c in @("python", "python3", "py")) {
     $cmd = Get-Command $c -ErrorAction SilentlyContinue
-    if ($cmd) { $Python = $cmd.Source; break }
+    if (-not $cmd) { continue }
+    try {
+        $v = (& $cmd.Source -c "import sys;print('%d.%d'%sys.version_info[:2])" 2>$null | Select-Object -First 1)
+        if ($LASTEXITCODE -eq 0 -and $v -match '^\d+\.\d+$') { $Python = $cmd.Source; $PyVer = $v; break }
+    } catch { }
 }
 if (-not $Python) { Fail "python not found (needed by bin\*.py and toolbox)" }
-$PyVer = & $Python -c "import sys;print('%d.%d'%sys.version_info[:2])"
 if ([version]$PyVer -lt [version]"3.8") { Fail "python $PyVer too old (need >= 3.8)" }
 Ok "python $PyVer ($Python)"
 
