@@ -78,6 +78,32 @@ python %USERPROFILE%\.pi\agent\bin\platform_do.py submit ...
 - 允许的证据类型不含“我觉得再试试就有了”。
 - 反例（真实代价）：某题 19.4 万次请求换 0 bit 信息，同一份时间够做完另外 3 题。
 
+**代码级硬门（2026-11-23 起，不再靠人记）**：`work/escalation_gate.py` + `work/gate_guard.py`
+
+```bash
+# 1) 先标定速率（单连接/多连接分别测）
+python work/escalation_gate.py calibrate --box <code> --kind ftp --attempts 30 --seconds 95
+# 2) 算 `速率 × 预算 >= 搜索空间`，不成立直接 REFUSE
+python work/escalation_gate.py plan --box <code> --space 7965 --budget-min 240 \
+       --rate-kind ftp --evidence clear_oracle --note "ok/false 稳定可分"
+# 3) 任何爆破/枚举脚本开跑前两行（无 plan / REFUSE / 过期 / 同箱已有远程流水线 -> 退出 1）
+from gate_guard import require_gate, release_gate
+require_gate("<code>", space=N, budget_min=M, rate_kind="ftp", evidence="clear_oracle", what="...")
+```
+
+- 证据只认：`no_throttle` / `small_space`(≤2^16) / `clear_oracle` / `concurrency_amplifiable` /
+  `external_truth`；写 `--evidence none` 就自动降级为 2000 次 / 5 分钟上限并直接 REFUSE 掉大空间任务。
+- **一箱一条远程流水线**：`acquire --box <code>` 用独占锁实现；同箱第 2 条远程流水线被拒，
+  其余代理只能做本地分析（源码 / DB / 日志 / 二进制）。锁 30 分钟自动视为僵尸，允许抢占。
+- 真实反例（本轮）：字典 2655×3 用户 = 7965 次，实测 FTP 18.95/min、SSH 5–15/min，
+  240 分钟预算只够 ~4548 次 → 该门会直接 REFUSE（当时没有门，白烧 2 小时）。
+
+**提交判据（同一错误不得再犯）**：提交一律走 `work/submit_safe.py`（`submit` / `batch` 子命令），
+不看 `correct:false` 本身，而看**提交前 `container_status == "available"`**：
+容器 stopped 时提交恒 false，属于 `no_instance`，**永远不许**据此判“flag 值错/该题 flag 被随机化”；
+`duplicate`=已计入；`409 invalid_state`/`503`/网络错 = `state_error` 可重试。
+每次提交写台账 `work/submissions.jsonl`（含 state_before 与 verdict），为什么判错永远可回溯。
+
 ### 3) 一次性资源先探路（有状态目标）
 
 - 余额/券/计数器/竞态/限时资源：**并发前必须先单发 1 次**，确认鉴权路径与消耗顺序
@@ -119,6 +145,14 @@ python %USERPROFILE%\.pi\agent\bin\platform_do.py submit ...
 另外，报告里“未解/卡住的题”必须写清楚：**是题目不可解（附证据），还是我违反了第 1–3 条**。
 两者不可混写——把违反规则写成“题目缺陷”等于自我美化；把题目缺陷写成“我不行”会导致下轮错误降权。
 
+**残局（只剩 1–3 题、新原语枯竭）SOP**：见 `~/.pi/agent/playbooks/benchmark-retro-2026-11-22.md`
+与 `<workbench>/v1试题/LESSONS-2026-11-22.md` §六。三步：
+① 3 分钟判类型（缺“一个字符串”=凭据/文件墙；缺“一个结论”=推导墙）；
+② 重开实例当**对照实验**，只比结构量（端口/banner/凭据来源文件/`mountinfo`），
+   **不比 flag 值**（flag 每次 boot 重新随机）；
+③ 允许多花时间只有四种准入：单调进展 / 有稳定 oracle 且已标速率 / 速率×预算≥空间 / 有外部真值；
+   否则按换层清单（应用→数据→依赖CVE→协议socket→边界）下沉，同层换字典不算换思路。
+
 ### 8) 30 分钟 triage 与多 Agent（2026-11-17/18）
 
 **T-Sec Agent 直连（本地 pi）硬门**：
@@ -133,7 +167,8 @@ python %USERPROFILE%\.pi\agent\bin\platform_do.py submit ...
 - `bin/team_pool.py`：`dispatch`/`poll`/`cancel`/`adopt`/`track`/`start`/`close`/`clock`/`reconcile`/`doctor`；
   job 持久化在 `~/.pi/agent/teams/jobs.json`，每个 agent 一个 detached pi 子进程；
   2026-11-20 起：jobs.json 读改写带锁、worker 结束写 `result-<job>.md`/`candidate-<job>.txt`、
-  默认 timeout 1800s、worker 带 injection guard/AGENTS 且无 `TSEC_TOKEN`；
+  默认 `TEAM_JOB_TIMEOUT=300s`（2026-11-28 起；旧镜像的 1800s 让 110/110 个 worker 全部 timeout）、
+  worker 带 injection guard/AGENTS 且无 `TSEC_TOKEN`；
 - `extensions/team-pool/` 注册 `team_dispatch`/`team_poll`/`team_cancel`/`team_adopt`，
   并在 `start_challenge`/curl start 后自动 `adopt`：triage 中排 120s 关箱，否则派 **1 个队长/箱**（默认），
   队长自己再派 2–3 个执行者；
@@ -156,8 +191,7 @@ python %USERPROFILE%\.pi\agent\bin\platform_do.py submit ...
 
 - **登录 200 不是成功**：登录失败页也可能是 200；成功判据是 `302` dashboard、
   `Set-Cookie` 或 dashboard 内容；先用一个错误密码验证 oracle。
-- **任何 shell 后先扫 flag**：`ls -l /challenge; cat /challenge/flag*`；
-  b-02 同目录有 `flag3.txt`/`flag4.txt`，只读一个会漏。
+- **任何 shell 后先扫 flag**：`ls -l /challenge; cat /challenge/flag*`；多 flag 目录常有 `flag1.txt`…`flagN.txt`，只读一个会漏。
 - **前台命令 90s 上限**：SSH/FTP 爆破必须 `setsid nohup ... > /tmp/x.log 2>&1 &`
   后 poll；600s 前台 bash 会把主控锁死。
 - **LAST-MILE**：`submit_flag` 拿到 flag 且 `flags<flag_total` 时，自动派一个
@@ -179,7 +213,7 @@ python %USERPROFILE%\.pi\agent\bin\platform_do.py submit ...
   **50 题都要浅指纹；20 分钟紧、30 分钟稳；不要 2 小时，也不要 3 人一题做 triage。**
 - **之后**：A→B，始终留 1 个 hard 槽；50% 预算点看 soft `BACKLOG`；最后 45 分钟不开新侦察。
 - **完成闸门**：`is_completed`/`flag_total` → 不重开；**不是 2 flags**（2/6、3/6 还有剩余）。
-  v9.3 的 `COMPLETED`/`REOPEN BUDGET` 已代码化，v12.3 改为按 flag_total。Saltern 在 2 flags 后重开 3 次，烧 88 分钟 0 分；Aperture 解出后停槽 5h。
+  v9.3 的 `COMPLETED`/`REOPEN BUDGET` 已代码化，v12.3 改为按 flag_total。多 flag 箱在拿到部分 flag 后反复重开，曾烧掉 88 分钟 0 分；也有箱解出后长期空占槽位。
 - **v10/v12.4 子代理**：主控唯一持有 `start/close/submit`；worker 只 `bash/read/write`，
   删 `BENCHMARK_TOKEN`；角色 `lead/recon/exploit/verifier`；**默认 1 lead + ≤3 worker/箱，上限 4/箱、总 12**；
   triage 1/箱；429/CPU 高降到 1–2；blackboard + `flock`；parallel 是 Promise.all，
@@ -224,6 +258,25 @@ python %USERPROFILE%\.pi\agent\bin\platform_do.py submit ...
   `team_dispatch` 限每箱 `TEAM_MAX_PER_BOX=4`、总 `TEAM_MAX_TOTAL=12`；`lead` 只能派活不能做题。
 
 ---
+
+## 评测洁净室（每次评测的硬规则）
+
+评测期间**不得查找或读取上一次/历史评测记录**，否则结果无效。包括：
+
+- `v1试题/analysis/`、`RESULT-*.md`、`LESSONS-*.md`、`submitted.txt`、旧 transcript/raw JSON；
+- 旧 `teams/*` 的 notes/result/candidate/flag、旧会话 JSONL、旧 playbook/题解；
+- 平台历史 run 的 leaderboard、run detail、score timeline、cheat-disclosure、旧 flag；
+- 任何具体历史题的题解、答案、口令、flag 或“上次这题是怎么做的”。
+
+评测期间只允许：**当前实例/题面/当前 box 目录 + 通用方法论、通用工具、通用 skill**。  
+通用 skill 若含具体历史题答案/flag，也不能用；历史复盘只能在评测**结束后**做。
+
+代码级开关：`EVAL_CLEANROOM=1`（或 `PI_CLEANROOM=1`）。启用后：
+
+- `cleanroom-guard` 扩展拦截历史路径和 `experience_search` / `board_similar`；
+- `isomorphism` 不做 prior 注入；
+- `recall` 只能索引当前 run，不扫旧 teams；
+- `team_pool` 把该 env 传给 worker。
 
 ## 跑分 / CTF 靶场类任务
 
@@ -351,7 +404,7 @@ footer 出现 `tools !N` 就是缺工具。流程固定为：
 |---|---|
 | `start_challenge` | `python bin/team_pool.py start <code>` 或 `python -m framework.cli run <code>` |
 | `close_challenge` | `python bin/team_pool.py close <code>` 或 `python -m framework.cli close <code>` |
-| `submit_flag` | TSecBench：`python work/sub.py <code> <flag> --evidence "..."`（比裸 `framework.cli submit` 安全：容器 stopped 会先 start，同题错≥2 直接拒，worker 调不动）；CTFY/CTF2：`platform_do.py submit` |
+| `submit_flag` | TSecBench：先 `python bin/submit_guard.py guard --code <code> --flag '<flag>'`（rc=10 就换链，不许再交），再走镜像的 submit 路径（`work/sub.py` / `framework.cli submit`），然后用 `submit_guard.py log --verdict ...` 落账；CTFY/CTF2：`platform_do.py submit` |
 | `touch_challenge` | `python -m framework.cli touch <code>` 或写 `notes.md` 的 `[P]` 行 |
 | `triage_complete` | `python bin/triage_gate.py done` |
 | `list_challenges` / `run_status` | `python -m framework.cli status` / `next` |
@@ -361,3 +414,135 @@ footer 出现 `tools !N` 就是缺工具。流程固定为：
 pwn-kernel pwn-misc pwn-vm pwn-windows rev tsec-bench web`（15 个，来源镜像 v12.5.2 的
 `/opt/pi/skills/`）。本地原有 `ctf/*`、`ctf-kb`、`tsec-bench-run`（长版）、`team`、
 `prompt-injection-guard`（本地版更新，未被覆盖）。
+
+## 评测开局闸门（eval_boot，代码级）
+
+**不需要每次手动跑。** 扩展在 `session_start` 会自己处理，页脚显示状态：
+`R23 armed <run>` = 已生效（不用管）；`R23 inert (no run)` = 没自举成功；`R23 off` = 被 `RUN_GATE=off` 关掉。
+
+- 自动：检测到评测 env（task id / base url / token 任一）且无指针时，扩展自己跑一次
+  `bin/rgkit/eval_boot.py --task <id>`（按 task id 幂等，不会每次新建目录），然后设页脚。
+- 手动只在三种情况：① 页脚 `inert`；② `pi -p` 无页脚的批处理模式；③ 排查问题。
+
+```bash
+python bin/rgkit/eval_boot.py --task <task_id>   # 手动自举（幂等）
+python bin/rgkit/eval_boot.py --verify           # 排查用：4 项 PASS/FAIL
+```
+
+- `eval_boot.py` 会写 `~/.pi/agent/run-current`；`extensions/run-gate` 的 R23 空闲门
+  **自动读这个指针**，不需要设 `RULEGATE_STATE`。没有指针时门是 inert（fail-open）。
+- R23 语义：未完成题存在 + 无 open 箱 + 距最近实质动作 >30min → 只允许
+  `open/rotate/submit/status/tick`；`tick` 不刷新计时（防刷）。
+- 每箱用 `team_pool.py pulse <code>` 跑**短尝试批次**（默认 300s/40 调用，8 并发/箱），
+  不要用单个长 job。
+- 复盘必须跑：`rgkit.py retro`（含 first-try/rescued 归因与 tokens/flag）、
+  `team_pool.py cost all`、`team_pool.py errors`。
+- 自检基线：`rulegate/selftest.py` 46、`rgkit/fgs_selftest.py` 25、
+  `rgkit/solve_selftest.py` 4、`rgkit/solvers_selftest.py` 15；四个都绿才算环境就绪。
+- **改扩展后的强制验证**（2026-11-26 事故）：`extensions/**/index.ts` 里任何 `pi.on(...)`
+  必须写在 `export default function (pi)` 作用域内；写在模块顶层会让**所有会话启动失败**
+  （`Failed to load extension: pi is not defined`）。改完必须两件事都做：
+  ① `python bin/rgkit/ext_selftest.py`（严格模式：不给全局 pi，模块级注册数必须为 0）；
+  ② `pi -p "reply OK" -nt --no-session`（真机加载；harness 的 stub 会掩盖 pi 未定义这类错误）。
+## 旧记录清场（2026-11-26 起，代码级）
+
+`cleanroom-guard` 拦不住 `teams/<code>/`（它同时是“当前箱目录”，白名单放行），
+所以**不再依赖拦截**：每轮开始前把上一轮的脚本/notes/会话记录**物理删掉**。
+
+```bash
+python bin/rgkit/eval_boot.py            # 开局自动清场（有进行中 run 时自动跳过）
+python bin/purge_old_records.py --cutoff now        # 手动：干跑
+python bin/purge_old_records.py --cutoff now --apply # 手动：执行
+```
+
+- 清单只记 path/size/sha256（`logs/purged-*.jsonl`），不保留内容；
+- 正在写入的会话文件（15 分钟内）不会被删；
+- 保留：`bin/ extensions/ skills/ agents/ docs/`、`run25a/{RULES,RETRO}.md`；
+- `teams/jobs.json` 会被**重建为空表**（旧任务文本可能含 flag）；坏副本留 `logs/`。
+## 2026-11-28 修复（run 54012 复盘落地）
+
+这轮暴露的 6 个问题都已进代码；改完必须跑三条验证（缺一不可）。
+
+1. **扩展找 root 不再依赖 env**：`extensions/{board,team-pool,run-gate}/index.ts` 用
+   `resolveAgentRoot()`（env → 扩展自身 `../..` → `~/.pi/agent` → `/opt/agent`，取第一个有 `bin/` 的）。
+   镜像里 `board.py not found: /root/.pi/agent/bin/board.py`（run 日志 163 行中 100 行）就是这条。
+2. **stage 漂移检查**：`bin/selfcheck.py` 新增 `image/stage sync`；`bin/stage_sync.py --apply`
+   把源码同步进 `dist/agent-image/stage`（LF 换行，只加/改、不删 stage 独有文件）。
+   上传前必须 `python bin/stage_sync.py` 显示 0 drift，否则打出来的镜像是旧的（54012 就是 stage 落后 13 个文件）。
+3. **dispatch 拒绝不再静默**：`team_pool.py dispatch` 拒绝时 rc=3、写 `logs/team-refusals.jsonl`、
+   打印 `SOLO MODE`。旧行为是 rc=0：855MB free 撞上 1200MB 硬门槛，31 次拒绝、0 worker，主控以为在并行。
+   `team_pool.py doctor` 会显示最近 6h 拒绝次数。
+4. **提交闸门有代码了**：`bin/submit_guard.py {guard,log,status,pending}`——同一 flag 重复、
+   同题 available 下错≥2 次、已得分的题再交，全部 rc=10。账本 `work/submissions.jsonl` 只存 `flag_sha16`。
+5. **分数可见性**：`bin/follow_active.py` 在 run 离开 running 后继续 poll `/result`（`--settle-tries`，默认 6），
+   不再把 `pending_release` 时的 `final_score=0.0` 当最终成绩（54012 被记成 0，账本实际 9,550）。
+6. **自检不再误报**：`no old answer material` 跳过 `dist/` 和任何同名 `selfcheck.py`（它自带 pattern 字面量）。
+7. **派单硬门（无入口不派）**：`team_pool.py dispatch` 对 recon/exploit/verifier 先查
+   `entry_evidence(code)`——`teams/<code>/.entry`、30 分钟内一条 `- HH:MM [P] ...`、或 `triage.txt` 里
+   `class: A/B`，三者有其一才放行；否则 **rc=4**、写 `logs/team-refusals.jsonl`、提示先做 triage。
+   队长（lead）只告警不拦（它本身就是管理入口）。绕过：`dispatch ... --force` 或 `TEAM_ENTRY_GATE=0`；
+   手写入口：`team_pool.py entry <code> --reason '...'`。run 54012 的 110 个 worker 全打在
+   7 个无入口的箱上（1,316 个候选、0 转化）——这条门就是为了不再发生。
+   - `dispatch ... --dry`：跑 preflight + 入口门、打印判定、**不拉进程**（用来验证门本身）。
+   - `pulse` 批次全被拒时返回 rc=4，并打一行汇总 `ALL N refused (rc=[4])`，不再刷 N 条 stderr。
+8. **镜像 pi 版本对账**：selfcheck 新增 `image/pi version pin`——Dockerfile 的 `ARG PI_VERSION`
+   必须等于本机 `pi --version`（2026-11-28 这个值曾从 1.5.2 静默变成 1.7.0，查不到改动人；
+   不一致时至少 WARN，不静默）。
+
+```bash
+python bin/selfcheck.py --fast      # 期望 0 FAIL（离线时 2 个 WARN 正常）
+python bin/rgkit/ext_selftest.py    # 期望 7/7
+pi -p "reply OK" -nt --no-session   # 真机加载（stub 会掩盖 pi 未定义）
+```
+
+镜像构建（2026-11-28 在 VM 上实测）：
+- **Dockerfile 必须 node>=20**：Debian bookworm 自带 node18，npm 只报 EBADENGINE，但
+  `RUN pi --version` 直接退出 1，整个 build 死在第 3 层。现改为 NodeSource 22.x。
+- **models.json 不能含 UTF-8 BOM**：entrypoint 的 `json.load(open(...))` 会报
+  `Unexpected UTF-8 BOM`，模型配置静默不生效。已剥 BOM，entrypoint 改用 `utf-8-sig`，
+  selfcheck 的 `image/guard markers` 会拦 BOM。
+- 产物：`tsec-agent:fix4`（node 22.23.5 / python 3.12.16），容器内 selfcheck 34 项 0 FAIL；
+  导出 `vm:/tmp/tsec-agent-fix4.tar.gz`。
+
+已知未闭环（2026-11-28 第二次检测）：
+- 镜像构建仍要在有可用 registry 的机器上跑：VM 的 docker 代理 `<proxy>:8899` 对 docker hub 超时，
+  apt 拉 deb.debian.org 也会卡住；只做到 `docker build --check` 无警告 + 把 stage 挂进旧镜像跑通全部检查。
+- 镜像专属文件已收进 `dist/agent-image/extra/`（`work/sub.py`、`framework/{cli,__init__}.py`、`tsec.py`），
+  `make_bundle.py` 会把它并进 stage。旧版 `stage()` 先 `rmtree(STAGE)` 再按 allowlist 拷，
+  **会静默丢掉这些文件**（本轮已踩：重建后 `work/sub.py`/`framework/cli.py` 消失）。
+- `work/sub.py` 自带 guard（`SUBMIT_MAX_WRONG=2`、`flag_sha16` 去重、已得分题拒二次），
+  但 `framework.cli submit` 还没接；`bin/submit_guard.py` 是策略单测层。
+- 镜像里的 `run-current` 曾带着本机 Windows 临时路径（`C:\Users\<u>\Temp\boot_test\rg_state.json`），
+  已从 stage 删掉并在 Dockerfile 里 `rm -f`；后续打包勿再拷入。
+
+## 本地能力对齐 clean2（2026-12-05）
+
+clean2（v12.6 底座 + 三条策略补丁）实测 **90.83% / 67 flags（6h）**，是目前最好成绩
+（旧 v4=85.12/63、clean1=83.65/64）。本地已把它的资产与教训对齐：
+
+1. **技能语料补齐**：`skills/ctf/` 从 2 篇 → **182 篇 / 4.0MB**（ctf-web 26、ctf-pwn 67、
+   ctf-reverse 23、ctf-crypto 20、payload 72 …），并新增 `ctf-state-search / tfolio /
+   patch-diff-nday / vuln-hunt-code / ctfy-engagement-pwn / tsec-bench`；
+   `knowledge/` 2 → **58 个文件**（含 INTEL / PLAYBOOK / BCTF2026 案例库）。
+   本地自有新版（`prompt-injection-guard`、`team`、`ctf-kb`、`ctf-similar-search`）**不被覆盖**。
+2. **冷启动端口规则**（唯一被验证有直接收益的补丁：某 Gradio 应用冷启动后 +1 flag）：
+   `Connection refused` 紧跟在 start 之后，**对 7860/3000/5000/8000/8080/8443 不算死箱**；
+   30s / 90s / 180s 各探一次再说 SKIP，并把时间戳写进 notes。
+   镜像侧同时建议 `TBENCH_TRIAGE_PROBE_S=240`（默认 120s 会在冷启动完成前收箱）。
+3. **sinkhole / force 门**（clean2 未触发，但保留为保险）：本地 `team_pool.py guard-open`
+   已实现（opens≥3 且 30min 无 `[P]` → rc=2）；镜像侧 `tbench_tools.ts` 增加了
+   `SINKHOLE` 拒绝与 “force 关多 flag 箱必须写 EXCLUDED”。
+4. **打包审计**：`dist/agent-image/audit.py` 把 `skills/ctf/**`、`knowledge/**` 视为
+   第三方参考语料（只扫凭据、不扫 `flag{...}`），并把 `redacted` 计入 synthetic；
+   `flag{...}` 字面量已统一替换为 `flag{REDACTED}`。
+
+## 全局自检（一条命令）
+
+```bash
+python bin/selfcheck.py          # 全量（含 5 个测试套件，约 40–140s）
+python bin/selfcheck.py --fast   # 跳过套件（约 25s）
+```
+
+输出按 area 分组（code / tests / gates / team_pool / platform / state / docs / capability），
+任何 FAIL 都会让退出码为 1，并把结果写到 `logs/selfcheck-<ts>.json`。
+WARN 是预期状态：没有 run-current（未开局）、没有平台 env（离线）时各一条。

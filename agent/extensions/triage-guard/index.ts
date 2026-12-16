@@ -11,7 +11,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-const STATE = path.join(os.homedir(), ".pi", "agent", "triage_state.json");
+const STATE = path.join(process.env.PI_CODING_AGENT_DIR?.trim() || path.join(os.homedir(), ".pi", "agent"), "triage_state.json");
 
 function active(): boolean {
 	try {

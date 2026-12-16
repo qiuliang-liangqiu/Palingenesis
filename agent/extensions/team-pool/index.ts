@@ -1,20 +1,60 @@
+
+
+// Windows: "python" on PATH is often the Store stub (exits 49); probe candidates once.
+function pickPython(explicit?: string): string {
+	const cands: Array<string | undefined> = [
+		explicit?.trim(),
+		process.env.PI_PYTHON?.trim(),
+		process.env.PYTHON?.trim(),
+	];
+	if (process.platform === "win32") {
+		const local = process.env.LOCALAPPDATA;
+		if (local) cands.push(local + "\\Python\\bin\\python.exe");
+	}
+	cands.push("python3", "python");
+	for (const c of cands) {
+		if (!c) continue;
+		try {
+			if (spawnSync(c, ["-c", "print(1)"], { timeout: 5000 }).status === 0) return c;
+		} catch {
+			/* next */
+		}
+	}
+	return "python3";
+}
 /**
  * Local twin of the tbench image's team_dispatch/team_poll/team_cancel.
  * Tools call ~/.pi/agent/bin/team_pool.py (detached pi children, jobs.json).
  * tool_result watches start_challenge / curl start and calls `adopt`, which
  * schedules the 120s triage close or fans out recon+exploit+verifier.
  */
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import { promisify } from "node:util";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const exec = promisify(execFile);
-const ROOT = path.join(os.homedir(), ".pi", "agent");
-const PY = process.env.PYTHON || "python";
+// image install root is /opt/agent; env may be absent in child processes -> also
+// try the directory this extension lives in (<root>/extensions/team-pool).
+const ROOT = (() => {
+	const env = process.env.PI_CODING_AGENT_DIR?.trim();
+	if (env) return env;
+	const here = path.dirname(fileURLToPath(import.meta.url));
+	const cands = [path.resolve(here, "..", ".."), path.join(os.homedir(), ".pi", "agent"), "/opt/agent"];
+	for (const c of cands) {
+		try {
+			if (fs.existsSync(path.join(c, "bin"))) return c;
+		} catch {
+			/* keep looking */
+		}
+	}
+	return cands[1];
+})();
+const PY = pickPython(process.env.PYTHON);
 const POOL = path.join(ROOT, "bin", "team_pool.py");
 const EXT_VERSION = "2026-11-20.3";
 // 本会话 id（session_start 时从 ctx 取；扩展进程的 env 里通常没有 PI_SESSION_ID）。
@@ -27,14 +67,41 @@ async function pool(args: string[], timeout = 30000): Promise<string> {
     const { stdout, stderr } = await exec(PY, [POOL, ...args], { timeout, windowsHide: true, env });
     return (stdout || stderr || "").trim();
   } catch (e: any) {
-    return `team_pool error: ${e?.message || e}`;
+    // execFile's Error carries stderr separately; the SOLO MODE / refusal reason
+    // lives there and must not be swallowed (a refused dispatch used to look OK).
+    const err = [e?.stderr, e?.stdout, e?.message].filter(Boolean).join("\n").trim();
+    return `team_pool error: ${err || e}`;
   }
 }
 
 function textOf(content: any): string {
+  // Recursive on purpose: the hook passes [event.content, event.details, ...],
+  // i.e. an array of arrays/objects. The old non-recursive version turned every
+  // nested item into "" -> the blob had no container_addr -> parseStart returned
+  // null -> adopt never ran (run 56516: 45 `tsec.py start`, 0 adopt.log lines).
+  if (content == null) return "";
   if (typeof content === "string") return content;
-  if (Array.isArray(content)) return content.map((c) => (typeof c === "string" ? c : c?.text || "")).join("\n");
-  try { return JSON.stringify(content); } catch { return ""; }
+  if (Array.isArray(content)) return content.map(textOf).join("\n");
+  if (typeof content === "object") {
+    const t = (content as any).text;
+    if (typeof t === "string") return t;
+    try { return JSON.stringify(content); } catch { return ""; }
+  }
+  return String(content);
+}
+
+// Extracting the box code from a start command is fiddly: real invocations look
+// like `cd /opt/agent && timeout 300 python -m framework.cli run d-01 --no-probe 2>&1 | tail -60`
+// (env prefixes, `timeout`, pipes to tail). Split into shell segments, strip the
+// prefixes, and require the segment to BEGIN with the launcher.
+function startCode(cmd: string): string | null {
+  for (const raw of cmd.split(/&&|\|\||;|\|/)) {
+    let seg = raw.trim().replace(/^(?:[A-Z_][A-Z0-9_]*=\S+\s+)*/, "");
+    seg = seg.replace(/^(?:sudo\s+)?(?:timeout\s+\S+\s+)?/, "");
+    const m = /^python3?\s+(?:-m\s+)?(?:\S*\/)?(?:framework\.cli|tsec\.py|team_pool\.py)\s+(?:run|start)\s+([A-Za-z0-9][A-Za-z0-9_.-]{1,32})/.exec(seg);
+    if (m) return m[1];
+  }
+  return null;
 }
 
 function parseStart(name: string, input: any, content: any): { code: string; addr: string } | null {
@@ -48,10 +115,20 @@ function parseStart(name: string, input: any, content: any): { code: string; add
     /(?:^|[\s;&|])(curl|wget|python|python3|http)\b/.test(cmd) &&
     /openapi\/v1\/challenges\/start/.test(cmd) &&
     !/(?:^|[\s;&|])(cat|grep|rg|head|tail|less|sed)\b/.test(cmd);
-  if (!isStartTool && !isStartBash) return null;
+  // 2026-11-30: the RUNBOOK tells the agent to start boxes with
+  // `python -m framework.cli run <code>` / `python tsec.py start <code>`.
+  // Neither contains the raw start URL, so adopt never fired and the whole
+  // multi-agent layer stayed dead (run 56092: 64 min, 0 workers).
+  // The RUNBOOK's start commands are usually piped (`... run d-01 2>&1 | tail -40`),
+  // so a "no cat/tail anywhere" guard rejected every real start (run 56561: the
+  // agent's own note was "work run command doesn't adopt, so open boxes not
+  // tracked"). Require the pipeline to BEGIN with the launcher instead.
+  const cliStart = name === "bash" ? startCode(cmd) : null;
+  if (!isStartTool && !isStartBash && cliStart === null) return null;
 
   const blob = textOf(content) + "\n" + textOf(input) + "\n" + cmd;
   let code = input?.unique_code || input?.code || "";
+  if (!code && cliStart) code = cliStart[1];
   if (!code) {
     const m = cmd.match(/unique_code=([A-Za-z0-9_.-]+)/) || blob.match(/unique_code=([A-Za-z0-9_.-]+)/);
     if (m) code = decodeURIComponent(m[1]);

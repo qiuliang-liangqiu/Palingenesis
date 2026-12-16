@@ -1,6 +1,6 @@
-# pi-deepseek-v1.1 · pi-agent workbench
+# pi-deepseek · pi-agent workbench (Palingenesis)
 
-> 当前版本 **1.1.0**（`agent/VERSION`）。
+> 当前版本 **2.0.0**（`agent/VERSION`）。
 
 跑在 [pi](https://pi.dev) 上的 CTF / 靶场智能体工作台：把「止损纪律」写成可执行代码，
 把每次跑分的经验沉淀成 skill、playbook 与复盘模板。
@@ -18,6 +18,14 @@
 - **复盘层 `reports/`** — 复盘的结构模板与脱敏规则。
 - **评测层 `eval/`** — 改完 skill 后怎么回归：行为镜像（8 探针 / 19 检查）+ 14 条 skill 路由用例。
 - **脚本层 `scripts/`** — 一行安装、前置检查、增量更新、工具安装、脱敏检查。
+
+### 2.0.0（Palingenesis）新增
+
+- **协作黑板 `extensions/board` + `bin/board.py`**：单写者候选队列、memory/ideas、supports/from 边与失效级联、handoff 自动交接；
+- **离线情报工具**：`bin/rgkit/cve_fts.py`（SQLite FTS5 CVE 查询 + nuclei 模板联动 + `scan` 一键检查）、`bin/rgkit/threat_kb.py`（CWE / CAPEC / ATT&CK / OSV 联合检索）、`bin/build_cve_index.py`、`bin/vulndb.py`（ExploitDB/KEV/EPSS/OSV）；大型 `.db` 不随仓库分发，可用脚本重建；
+- **训练流水线**：`bin/rgkit/distill.py`（四重轨迹清洗）、`sft_build.py`（loss masking）、`grpo_reward.py` / `grpo_rollout.py`（复合奖励、组相对优势、对抗自测）；
+- **纪律与自检**：`bin/selfcheck.py`、`run-gate` / `team-pool` / `prompt-injection-guard` / `triage-guard` 扩展升级，6h 时钟、多 flag 收尾（REOPEN-IDX）与触发式自愈规则并入 `AGENTS.md`；
+- **技能扩展**：`skills/ctf-dojo/` 离线题库打法；`bin/mech/` 求解辅助（flask_forge / vm_dump / subst_solve 等）。
 
 
 
@@ -87,7 +95,7 @@ bash scripts/update.sh --keep-local    # 你自己改过的文件保留你的版
 ```
 
 pi 里还有 `/wb-check`（强制查新版本）、`/wb-update`（先打印计划再更新）；
-版本契约是仓库的 `agent/VERSION`（当前 1.1.0），不会自动升级。
+版本契约是仓库的 `agent/VERSION`（当前 2.0.0），不会自动升级。
 
 ---
 

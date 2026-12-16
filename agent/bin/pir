@@ -1,0 +1,4 @@
+#!/bin/sh
+# pir = pi + 历史会话检索窗口（等价于 `pi --resume`）
+basedir=$(dirname "$(echo "$0" | sed -e 's,\\,/,g')")
+exec "$basedir/pi" --resume "$@"

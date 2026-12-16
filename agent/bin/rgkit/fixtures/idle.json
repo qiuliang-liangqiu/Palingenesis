@@ -1,0 +1,1 @@
+{"run_start": 1795616884.0057392, "tick": 1795626883.0057392, "verdicts": {}, "ledger": [], "escalations": [], "claims": {}, "last_action": 1795624983.0057392, "items": {"x-01": {"attempts": 1, "done": false, "tier": "easy"}}, "boxes": {"x-01": {"status": "closed", "opened_at": 0, "last_new": 0, "beats": 0, "extends": 0, "probe": {"rounds": []}}}}

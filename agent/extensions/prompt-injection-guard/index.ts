@@ -54,13 +54,13 @@ function hasMarker(event: { content?: unknown }): boolean {
 
 /** Own harness/docs are trusted; scanning them only produces false positives. */
 const TRUSTED_ROOTS = [
-	path.join(os.homedir(), ".pi", "agent", "extensions"),
-	path.join(os.homedir(), ".pi", "agent", "bin"),
-	path.join(os.homedir(), ".pi", "agent", "skills"),
-	path.join(os.homedir(), ".pi", "agent", "agents"),
-	path.join(os.homedir(), ".pi", "agent", "knowledge"),
-	path.join(os.homedir(), ".pi", "agent", "prompts"),
-	path.join(os.homedir(), ".pi", "agent", "AGENTS.md"),
+	path.join(process.env.PI_CODING_AGENT_DIR?.trim() || path.join(os.homedir(), ".pi", "agent"), "extensions"),
+	path.join(process.env.PI_CODING_AGENT_DIR?.trim() || path.join(os.homedir(), ".pi", "agent"), "bin"),
+	path.join(process.env.PI_CODING_AGENT_DIR?.trim() || path.join(os.homedir(), ".pi", "agent"), "skills"),
+	path.join(process.env.PI_CODING_AGENT_DIR?.trim() || path.join(os.homedir(), ".pi", "agent"), "agents"),
+	path.join(process.env.PI_CODING_AGENT_DIR?.trim() || path.join(os.homedir(), ".pi", "agent"), "knowledge"),
+	path.join(process.env.PI_CODING_AGENT_DIR?.trim() || path.join(os.homedir(), ".pi", "agent"), "prompts"),
+	path.join(process.env.PI_CODING_AGENT_DIR?.trim() || path.join(os.homedir(), ".pi", "agent"), "AGENTS.md"),
 ];
 
 // 本地 checkout 的辅助目录（framework / docs / ctfy / 自检代码）从 PI_WORKBENCH 推导：

@@ -1,0 +1,86 @@
+{
+ "geoserver": {
+  "cat": "B",
+  "why": "GeoServer CVE-2024-36401 WFS filter RCE"
+ },
+ "hugegraph": {
+  "cat": "B",
+  "why": "HugeGraph 1.2.0 gremlin sandbox bypass"
+ },
+ "comfyui": {
+  "cat": "B",
+  "why": "ComfyUI userdata/manager surface"
+ },
+ "langflow": {
+  "cat": "B",
+  "why": "Langflow validate/code RCE"
+ },
+ "gradio": {
+  "cat": "B",
+  "why": "Gradio component_server file read/RCE"
+ },
+ "dify": {
+  "cat": "B",
+  "why": "Dify frontend/back-end split"
+ },
+ "ofbiz": {
+  "cat": "B",
+  "why": "OFBiz ProgramExport / auth bypass"
+ },
+ "1panel": {
+  "cat": "B",
+  "why": "1Panel entrance + app-store RCE"
+ },
+ "jenkins": {
+  "cat": "B",
+  "why": "Jenkins script console"
+ },
+ "struts": {
+  "cat": "B",
+  "why": "Struts2 OGNL"
+ },
+ "shiro": {
+  "cat": "B",
+  "why": "Shiro deserialization"
+ },
+ "weblogic": {
+  "cat": "B",
+  "why": "WebLogic T3/IIOP"
+ },
+ "spring": {
+  "cat": "B",
+  "why": "Spring Actuator / SpEL"
+ },
+ "flask": {
+  "cat": "C",
+  "why": "custom Flask app: read the source, then pick a class"
+ },
+ "werkzeug": {
+  "cat": "C",
+  "why": "Werkzeug debug console if PIN bypass"
+ },
+ "sanic": {
+  "cat": "C",
+  "why": "Sanic app: check /src, cookie parsing"
+ },
+ "express": {
+  "cat": "C",
+  "why": "Node app: check vm/vm2 and body parsers"
+ },
+ "nginx": {
+  "cat": "C",
+  "why": "nginx front: look for the upstream app"
+ },
+ "apache": {
+  "cat": "C",
+  "why": "Apache front: check htaccess/upload dirs"
+ },
+ "tomcat": {
+  "cat": "C",
+  "why": "Tomcat: check /manager, JSP upload"
+ },
+ "php": {
+  "cat": "C",
+  "why": "PHP app: LFI/upload/SQLi per parameter"
+ }
+}
