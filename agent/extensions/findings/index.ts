@@ -48,13 +48,15 @@ const STATUSES = ["candidate", "verified", "false-positive"] as const;
 const SEVERITIES = ["info", "low", "medium", "high", "critical"] as const;
 
 const TBENCH_WORK = (process.env.TBENCH_WORK_DIR || process.env.PI_WORK_DIR || "").trim();
+// Match the board extension: standalone installs fall back to the agent root
+// so box_select isolates findings under <agent>/teams/<code>/findings.db.
+const BOX_BASE = TBENCH_WORK || PI_ROOT;
 
 function currentBox(): string {
 	const env = (process.env.PI_BOX_CODE || "").trim();
 	if (env) return env;
-	if (!TBENCH_WORK) return "";
 	try {
-		return readFileSync(join(TBENCH_WORK, ".current-box"), "utf8").trim();
+		return readFileSync(join(BOX_BASE, ".current-box"), "utf8").trim();
 	} catch {
 		return "";
 	}
@@ -63,10 +65,10 @@ function currentBox(): string {
 function dbPath(ctx: ExtensionContext): string {
 	const env = process.env.PI_FINDINGS_DB?.trim();
 	if (env) return resolve(env);
-	const code = currentBox();
-	if (code && TBENCH_WORK) return join(TBENCH_WORK, "teams", code, "findings.db");
 	const boxDir = (process.env.TEAM_BOX_DIR || process.env.PI_BOX_DIR || "").trim();
 	if (boxDir) return join(resolve(boxDir), "findings.db");
+	const code = currentBox();
+	if (code) return join(BOX_BASE, "teams", code, "findings.db");
 	const cwd = resolve(ctx.cwd);
 	const teamsRoot = resolve(join(PI_ROOT, "teams"));
 	if (cwd === teamsRoot || cwd.startsWith(`${teamsRoot}\\`) || cwd.startsWith(`${teamsRoot}/`)) {

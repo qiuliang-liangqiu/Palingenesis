@@ -78,6 +78,17 @@ PI_BOARD_OBSERVER_MODEL=deepseek/deepseek-flash
 PI_BOARD_OBSERVER_MAX_TOKENS=1200
 ```
 
+## Per-box mode / lifecycle
+
+- `box_select <code>` targets `<agent>/teams/<code>/.pi-board/board.json` (or
+  `$TBENCH_WORK_DIR/teams/<code>/.pi-board/` when set), matching `team_pool.py`,
+  `conclude.py`, `worker_result.py` and `findings.db` next to it.
+- The framework close note-gate and `CASELIB` archive accept this JSON board via
+  `toolbox/framework/board_bridge.py`; legacy `work/bb_<code>.md` keeps working.
+- Observer is on by default (new behavior). Disable with `PI_BOARD_OBSERVER=0`.
+  It only keeps durable facts/ideas and is instructed not to pull the solver back
+  to stale goals from an old board when recent work is on a new user request.
+
 ## Commands
 
 - `/board` — show the current board

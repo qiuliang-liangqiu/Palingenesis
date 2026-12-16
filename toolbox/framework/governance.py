@@ -353,6 +353,12 @@ def has_notes(code: str, root: str | Path | None = None) -> bool:
                 return True
         except OSError:
             continue
+    try:
+        from .board_bridge import has_board_notes
+        if has_board_notes(code, work_root(root)):
+            return True
+    except Exception:
+        pass
     return False
 
 

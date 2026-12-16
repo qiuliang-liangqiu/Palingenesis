@@ -10,6 +10,7 @@ Policy
   delete : files under teams/ older than the cutoff, except live job state
            run24b/  (previous harness)
            run25a/  (previous analysis, except the two policy docs)
+           workspace .pi-board/board.json (prevent stale facts crossing tasks/runs)
            evaluation session transcripts that carry flags
   keep   : bin/ extensions/ skills/ agents/ docs  (tooling, not records)
   record : one line per file in logs/purged-<ts>.jsonl: path, size, sha256[:16],
@@ -52,9 +53,53 @@ def sha16(path: str) -> str:
 INCLUDE_SESSIONS = False
 
 
+def _extra_board_files():
+    """Workspace-level boards and box selection outside ROOT/teams."""
+    roots = [ROOT, os.getcwd()]
+    for name in ("TBENCH_WORK_DIR", "PI_WORK_DIR", "PI_CODING_AGENT_DIR"):
+        v = (os.environ.get(name) or "").strip()
+        if v:
+            roots.append(v)
+    if os.path.isdir("/work"):
+        roots.append("/work")
+    out = []
+    seen = set()
+
+    def add(p):
+        try:
+            rp = os.path.realpath(p)
+        except OSError:
+            return
+        if rp not in seen and os.path.isfile(rp):
+            seen.add(rp)
+            out.append((rp, "board"))
+
+    env_board = (os.environ.get("PI_BOARD_DIR") or "").strip()
+    if env_board:
+        p = env_board if env_board.lower().endswith(".json") else os.path.join(env_board, "board.json")
+        add(p)
+    for r in roots:
+        add(os.path.join(r, ".pi-board", "board.json"))
+        add(os.path.join(r, ".current-box"))
+        tdir = os.path.join(r, "teams")
+        if os.path.isdir(tdir):
+            for name in os.listdir(tdir):
+                add(os.path.join(tdir, name, ".pi-board", "board.json"))
+    return out
+
+
 def collect(cutoff: float, live_after: float = 0.0):
     plan = []
     skipped_live = collect.skipped_live = []
+    seen_paths = set()
+
+    def _add_record(p, st, kind):
+        rp = os.path.realpath(p)
+        if rp in seen_paths:
+            return
+        seen_paths.add(rp)
+        plan.append((p, st.st_size, st.st_mtime, kind))
+
     teams = os.path.join(ROOT, "teams")
     if os.path.isdir(teams):
         for dp, dn, fn in os.walk(teams):
@@ -68,7 +113,7 @@ def collect(cutoff: float, live_after: float = 0.0):
                 except OSError:
                     continue
                 if st.st_mtime < cutoff:
-                    plan.append((p, st.st_size, st.st_mtime, "teams"))
+                    _add_record(p, st, "teams")
     for name in ("run24b", "run25a"):
         base = os.path.join(ROOT, name)
         if not os.path.isdir(base):
@@ -82,13 +127,20 @@ def collect(cutoff: float, live_after: float = 0.0):
                     st = os.stat(p)
                 except OSError:
                     continue
-                plan.append((p, st.st_size, st.st_mtime, name))
+                _add_record(p, st, name)
     # evaluation session transcripts: 默认**不删**（复盘唯一凭据），显式 opt-in
     session_roots = [] if not INCLUDE_SESSIONS else [
         os.path.join(ROOT, "sessions"),
         os.path.join(os.path.dirname(ROOT), "sessions"),
         "/d/pi/agent/sessions",
     ]
+    for p, kind in _extra_board_files():
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        if st.st_mtime < cutoff:
+            _add_record(p, st, kind)
     for sess_root in session_roots:
         if not os.path.isdir(sess_root):
             continue
@@ -105,7 +157,7 @@ def collect(cutoff: float, live_after: float = 0.0):
                     if st.st_mtime >= live_after:
                         skipped_live.append(p)   # the session still being written
                         continue
-                    plan.append((p, st.st_size, st.st_mtime, "session"))
+                    _add_record(p, st, "session")
     return plan
 
 

@@ -150,13 +150,16 @@ let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let heartbeatInFlight = false;
 
 const TBENCH_WORK = (process.env.TBENCH_WORK_DIR || process.env.PI_WORK_DIR || "").trim();
+// Local/standalone installs do not set TBENCH_WORK_DIR; fall back to the agent
+// root so box_select still isolates board/findings under <agent>/teams/<code>/
+// (same layout used by team_pool.py, conclude.py and worker_result.py).
+const BOX_BASE = TBENCH_WORK || PI_ROOT;
 
 function currentBox(): string {
 	const env = (process.env.PI_BOX_CODE || "").trim();
 	if (env) return env;
-	if (!TBENCH_WORK) return "";
 	try {
-		return readFileSync(join(TBENCH_WORK, ".current-box"), "utf8").trim();
+		return readFileSync(join(BOX_BASE, ".current-box"), "utf8").trim();
 	} catch {
 		return "";
 	}
@@ -169,7 +172,7 @@ function boardRoot(ctx: ExtensionContext): string {
 	if (code) {
 		const boxDir = (process.env.TEAM_BOX_DIR || process.env.PI_BOX_DIR || "").trim();
 		if (boxDir) return join(resolve(boxDir), ".pi-board");
-		if (TBENCH_WORK) return join(TBENCH_WORK, "teams", code, ".pi-board");
+		return join(BOX_BASE, "teams", code, ".pi-board");
 	}
 	return join(ctx.cwd, ".pi-board");
 }
@@ -306,6 +309,13 @@ idea 只表示“接下来值得测试什么”，不是事实，也不是过程
 - 默认目标：ideas ≤ 8 条。
 - 把 idea 标成 failed 必须非常保守：先问“失败的是整条路线，还是只是某个 payload/子分支/编码/利用姿势？”不能明确排除就保持 testing，或把失败边界写进 memory。
 - verified / failed 的 result 必须包含决定性证据摘要，不能只写“成功了/失败了”。
+
+## 任务一致性（防止旧看板带偏）
+
+看板 / handoff 可能来自上一个任务。先对比「最近 solver 活动」和看板里的旧目标：
+- 如果最近活动明显在响应用户的新请求（例如安装、维护、另一道题），**不要**写 reminder 把 solver 拉回旧任务；
+- 这种情况应保持旧 memory/idea 不动，只在确有帮助时把过期 handoff 清空，或建议删除过时条目；
+- reminder 只能针对最近活动里实际出现的低效行为，不能基于旧看板的残留目标。
 
 ## 低效提醒
 
@@ -783,17 +793,15 @@ export default function (pi: ExtensionAPI) {
 		async execute(_id, params, _signal, _onUpdate) {
 			const code = params.code.trim();
 			if (!code) return toolResult("box_select failed: code is required", {}, true);
-			if (TBENCH_WORK) {
-				try {
-					mkdirSync(TBENCH_WORK, { recursive: true });
-					writeFileSync(join(TBENCH_WORK, ".current-box"), code, "utf8");
-					const board = join(TBENCH_WORK, "teams", code, ".pi-board");
-					mkdirSync(board, { recursive: true });
-					process.env.PI_BOARD_DIR = board;
-					process.env.PI_FINDINGS_DB = join(TBENCH_WORK, "teams", code, "findings.db");
-				} catch (error) {
-					return toolResult(`box_select failed: ${String(error)}`, {}, true);
-				}
+			try {
+				mkdirSync(BOX_BASE, { recursive: true });
+				writeFileSync(join(BOX_BASE, ".current-box"), code, "utf8");
+				const board = join(BOX_BASE, "teams", code, ".pi-board");
+				mkdirSync(board, { recursive: true });
+				process.env.PI_BOARD_DIR = board;
+				process.env.PI_FINDINGS_DB = join(BOX_BASE, "teams", code, "findings.db");
+			} catch (error) {
+				return toolResult(`box_select failed: ${String(error)}`, {}, true);
 			}
 			process.env.PI_BOX_CODE = code;
 			return toolResult(`selected box ${code}; board/findings now target teams/${code}/`);

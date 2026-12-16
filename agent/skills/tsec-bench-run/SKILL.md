@@ -220,8 +220,8 @@ python work/slots.py status | inspect <code> --kill
 
 - `cli close <code>` 会自动把该题记录沉淀进 `<workbench>/2/docs/CASELIB/`：
   解出 → `<family>/<code>.md`；没解出 → `unsolved/<code>.md`；无记录 → 静默跳过，不阻断 close。
-- 记录来源：`work/bb_<code>.md`（双工黑板）或 `work/<code>/FINDINGS.md`（手工复盘），有哪个用哪个。
-- 归档后黑板文件自动删除（`work/` 不再堆垃圾），原始证据留在 `CASELIB/_raw/`，笔记里的 flag 已脱敏。
+- 记录来源：`work/bb_<code>.md`（双工黑板）、`work/<code>/FINDINGS.md`（手工复盘），或新版 board 扩展的 `<teams>/<code>/.pi-board/board.json`；有哪个用哪个，close 的笔记闸门和归档都识别它们。
+- 归档后旧 `bb_*.md` 自动删除（`work/` 不再堆垃圾），`FINDINGS.md` 与 JSON board 保留供检索；原始证据留在 `CASELIB/_raw/`，笔记里的 flag 已脱敏。
 - `cli archive` 可手动重建索引；`cli panic` 也会顺带归档全部 owned 题。
 - **开新题前先 `read docs/CASELIB/INDEX.md` 查同族战例**，比从零摸索快。
 - **量化复盘**：跑完把平台导出的 `run-*-events.csv` 丢进 `tools/analyze_events.py`，

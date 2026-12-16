@@ -17,6 +17,7 @@
 --------------------
     1. work/bb_<code>.md         双工黑板（prompts/BLACKBOARD.template.md 格式）
     2. work/<code>/FINDINGS.md   手工复盘
+    3. <teams>/<code>/.pi-board/board.json  board 扩展（新版默认）
 """
 from __future__ import annotations
 
@@ -24,6 +25,8 @@ import datetime as _dt
 import re
 import shutil
 from pathlib import Path
+
+from .board_bridge import board_to_markdown, find_board
 
 PKG = Path(__file__).resolve().parent
 ROOT = PKG.parent
@@ -135,10 +138,14 @@ def _archive(code, workdir, libdir, family) -> Path | None:
     workdir = Path(workdir or WORK)
     libdir = Path(libdir or LIB)
     src = find_source(code, workdir)
-    if not src:
-        return None
+    board_src = None
+    if src is None:
+        board_src = find_board(code, workdir)
+        if board_src is None:
+            return None
 
-    raw = src.read_text(encoding="utf-8", errors="replace")
+    record_src = board_src or src
+    raw = board_to_markdown(board_src, code) if board_src is not None else src.read_text(encoding="utf-8", errors="replace")
     secs = parse_sections(raw)
     kv = parse_kv(secs.get("META", ""))
     intel = parse_kv(secs.get("INTEL", ""))
@@ -150,7 +157,7 @@ def _archive(code, workdir, libdir, family) -> Path | None:
         status = "solved" if res.get("flag") else "recorded"
     bucket = fam if status == "solved" else ("unsolved" if status == "recorded" else status)
 
-    top = _repo_root(src)
+    top = _repo_root(record_src)
     addr = (kv.get("addr") or kv.get("host") or intel.get("端口", "")
             or _guess_addr(raw))
     structured = bool(secs.get("INTEL") or secs.get("TRIED") or secs.get("RESULT"))
@@ -159,20 +166,24 @@ def _archive(code, workdir, libdir, family) -> Path | None:
     (libdir / "_raw").mkdir(parents=True, exist_ok=True)
 
     raw_copy = libdir / "_raw" / f"{code}.md"
-    shutil.copyfile(src, raw_copy)
+    if board_src is not None:
+        raw_copy.write_text(raw, encoding="utf-8")
+    else:
+        shutil.copyfile(src, raw_copy)
 
     res_flag = (res.get("flag") or "").strip()
     raw_flag = res_flag if res_flag.upper() != "UNKNOWN" else ""
     masked = (res_flag[:5] + "***" + res_flag[-1]) if len(res_flag) > 6 else "***"
     note_text = _redact(
-        _render_note(code, fam, status, kv, res, secs, addr, src, raw_copy, top,
+        _render_note(code, fam, status, kv, res, secs, addr, record_src, raw_copy, top,
                      structured=structured, raw=raw),
         raw_flag, masked,
     )
     note_path.write_text(note_text, encoding="utf-8")
 
-    # 黑板是临时文件，归档后删掉；work/<code>/FINDINGS.md 保留（同目录还有 exp 脚本）
-    if src.name.startswith("bb_"):
+    # 旧 markdown 黑板是临时文件，归档后删掉；work/<code>/FINDINGS.md 保留（同目录还有 exp 脚本）。
+    # JSON board 保留供 experience_search / board_similar 使用（teams/ 随清场清理）。
+    if board_src is None and src.name.startswith("bb_"):
         try:
             src.unlink()
         except OSError:
