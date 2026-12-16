@@ -35,6 +35,8 @@ curl -fsSL https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@main/scrip
 
 再跑一次同样的命令就是增量更新。安装脚本默认跟随 `main` 最新提交（不锁 release）；已有仓库会先 `git pull`，非 git 的 zip 安装会重新下载最新 zip。`irm | iex` 管道模式用环境变量关掉某项：`$env:PI_NO_TOOLS="1"; $env:PI_NO_KNOWLEDGE="1"; powershell -c "irm ... | iex"`；Linux 管道后直接传参：`curl ... | bash -s -- --no-tools --no-knowledge`。
 
+环境要求：**Python ≥ 3.10**、**Node.js ≥ 22.19**（`pi 1.10` 的 engines 要求）、git；磁盘建议 ≥ 8GB（重建知识库另需约 1GB feed 缓存）。
+
 想一步一步来：
 
 ```bash

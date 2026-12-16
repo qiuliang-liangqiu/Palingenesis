@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 MIN_PY = (3, 10)
-MIN_NODE = 18
+MIN_NODE = (22, 19)
 MIN_DISK_GB = 8
 IS_WIN = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
@@ -113,8 +113,8 @@ def checks(root: Path) -> list[dict]:
 
     node = shutil.which("node")
     nver = version_tuple(run([node, "-v"])[1]) if node else (0,)
-    add("node", bool(node) and nver >= (MIN_NODE,), run([node, "-v"])[1].strip() if node else "not found",
-        fix=f"需要 >= {MIN_NODE}（pi 的运行环境）")
+    add("node", bool(node) and nver >= MIN_NODE, run([node, "-v"])[1].strip() if node else "not found",
+        fix=f"需要 >= {MIN_NODE[0]}.{MIN_NODE[1]}（pi 1.10 engines 要求）；Linux 发行版仓库的 nodejs 往往过旧，建议用 NodeSource/nvm/官方安装包")
 
     npm = shutil.which("npm")
     add("npm", bool(npm), run([npm, "-v"])[1].strip() if npm else "not found",
@@ -176,9 +176,11 @@ def main() -> int:
         return 1
 
     plan = []
+    missing_names = {r["name"] for r in missing}
+    npm_available = bool(shutil.which("npm")) or "npm" in missing_names or "node" in missing_names
     for r in missing:
         if r["name"] == "pi":
-            if shutil.which("npm"):
+            if npm_available:
                 plan.append(("pi", [["npm", "install", "-g", "@earendil-works/pi-coding-agent"]]))
             continue
         cmds = install_cmd(r["name"], mgr)
