@@ -25,12 +25,12 @@
 
 ```powershell
 # Windows
-powershell -c "irm https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/pi-deepseek@main/scripts/install.ps1 | iex"
+powershell -c "irm https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@main/scripts/install.ps1 | iex"
 ```
 
 ```bash
 # Linux / macOS / Git Bash
-curl -fsSL https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/pi-deepseek@main/scripts/install.sh | bash
+curl -fsSL https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@main/scripts/install.sh | bash
 ```
 
 再跑一次同样的命令就是增量更新。
@@ -38,7 +38,7 @@ curl -fsSL https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/pi-deepseek@main/script
 想一步一步来：
 
 ```bash
-git clone https://github.com/qiuliang-liangqiu/pi-deepseek.git
+git clone https://github.com/qiuliang-liangqiu/Palingenesis.git
 cd pi-deepseek
 
 python scripts/prereq.py              # 检查环境
