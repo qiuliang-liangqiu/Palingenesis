@@ -24,7 +24,7 @@
 一键（Windows / Linux / macOS）：
 
 ```powershell
-# Windows（jsDelivr 的 @main 有最长约 12h 缓存，用 commit-pinned URL 拿新脚本）
+# Windows
 powershell -c "irm https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@0b1abf6/scripts/install.ps1 | iex"
 ```
 
