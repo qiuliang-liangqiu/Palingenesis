@@ -6,8 +6,8 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Minimal
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -DryRun
 #
-# Remote one-liner (no clone needed):
-#   irm https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@main/scripts/install.ps1 | iex
+# Remote one-liner (no clone needed; cache-busted URL avoids stale jsDelivr/CDN):
+#   $u='https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@main/scripts/install.ps1?cb=' + [guid]::NewGuid().ToString('N'); irm $u | iex
 #
 # Env vars work too (useful for the piped form, where flags are not available):
 #   PI_API=1 PI_YES=1 PI_DRYRUN=1 PI_MINIMAL=1
@@ -89,7 +89,9 @@ if (-not $root) {
     if ((Test-Path (Join-Path $WorkDir ".git")) -and (Get-Command git -ErrorAction SilentlyContinue)) {
         Say "   updating existing checkout (git pull --ff-only)"
         git -C $WorkDir pull --ff-only --quiet
-        if ($LASTEXITCODE -ne 0) {
+        if ($LASTEXITCODE -eq 0) {
+            Say ("   repo now: " + (git -C $WorkDir log --oneline -1))
+        } else {
             Warn "git pull failed, trying fetch + reset to origin/$Branch"
             git -C $WorkDir fetch --depth 1 origin $Branch --quiet
             if ($LASTEXITCODE -eq 0) {
@@ -108,7 +110,9 @@ if (-not $root) {
         if (-not (Test-Path $WorkDir)) { New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null }
         if (Get-Command git -ErrorAction SilentlyContinue) {
             git clone --depth 1 --branch $Branch $RepoUrl $WorkDir
-            if ($LASTEXITCODE -ne 0) {
+            if ($LASTEXITCODE -eq 0) {
+                Say ("   repo now: " + (git -C $WorkDir log --oneline -1))
+            } else {
                 Warn "git clone failed, trying the zip download"
                 Remove-Item -Recurse -Force $WorkDir -ErrorAction SilentlyContinue
             }
@@ -131,6 +135,7 @@ if (-not $root) {
         New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
         Copy-Item -Path (Join-Path $inner.FullName "*") -Destination $WorkDir -Recurse -Force
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+        Say "   repo refreshed from latest $Branch zip"
     }
     $root = $WorkDir
 }

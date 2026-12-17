@@ -407,7 +407,7 @@ def main() -> int:
 
     todo = buckets["new"] + buckets["changed"] +         ([] if args.keep_local else (buckets["conflict"] + buckets["unknown"]))
     if not todo and not (args.prune and (set(manifest.get('files') or {}) - set(sources))):
-        print("\n已经是最新，无需更新。")
+        print("\nagent 层已经是最新，无需更新（scripts/ 与 README 随仓库 git pull 更新，不在此清单）。")
         if args.dry_run:
             return 0
         return 0

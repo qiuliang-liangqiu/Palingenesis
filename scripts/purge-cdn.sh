@@ -8,7 +8,7 @@ set -euo pipefail
 SLUG="${PI_REPO_SLUG:-qiuliang-liangqiu/Palingenesis}"
 BRANCH="${PI_BRANCH:-main}"
 BASE="https://purge.jsdelivr.net/gh/${SLUG}@${BRANCH}"
-FILES=(scripts/install.sh scripts/install.ps1 scripts/prereq.sh scripts/update.sh)
+FILES=(scripts/install.sh scripts/install.ps1 scripts/prereq.sh scripts/update.sh scripts/update.ps1 scripts/bootstrap.sh scripts/bootstrap.ps1 scripts/win_profile.ps1)
 
 if [ "${1:-}" = "--all" ]; then
   REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
