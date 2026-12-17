@@ -1,4 +1,4 @@
-# Palingenesis · pi-agent workbench
+# Palingenesis
 
 > v2.0.0（见 `agent/VERSION`）。跑在 [pi](https://pi.dev) 上的 CTF / 靶场智能体工作台。
 
