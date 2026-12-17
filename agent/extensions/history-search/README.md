@@ -11,6 +11,11 @@
 | `/history <关键词>` | 预填查询打开 |
 | `pir`（终端） | 启动 pi 时直接打开会话选择器，等价 `pi --resume` |
 
+> 仓库自带 `agent/keybindings.json`（`"app.session.resume": "ctrl+r"`），
+> `bootstrap` / `update.py` 会自动安装；已有 `keybindings.json` 时只补齐缺失项，不覆盖自定义绑定。
+> pi 默认的 `Ctrl+R` 是会话选择器里的“重命名”，不是历史搜索；若没有这份绑定，按 `Ctrl+R` 不会打开历史。
+> 如果绑定未生效，先用 `/resume`（当前目录，Tab 切全目录）或 `/history`（跨目录快搜）。
+
 查询语法：
 
 - `foo bar`：空格分词，全部命中才算（不同词可命中不同字段）
@@ -32,5 +37,6 @@
 ## 与内置 `/resume` 的关系
 
 pi 自带 `/resume` / `pi --resume` 已支持全文搜索（含消息正文）。本扩展额外提供：
-跨目录默认搜索、命中片段预览、相关度排序。`Ctrl+R` 绑定在
-`~/.pi/agent/keybindings.json` 的 `app.session.resume` 上。
+跨目录默认搜索、命中片段预览、相关度排序。`Ctrl+R` 依赖
+`~/.pi/agent/keybindings.json` 的 `app.session.resume` 绑定；仓库默认文件已随 bootstrap/update 安装。
+若只想用 pi 自带选择器，也可以直接 `/resume` 或把 `app.session.resume` 绑到其它键。

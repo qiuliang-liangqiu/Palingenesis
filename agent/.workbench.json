@@ -109,7 +109,7 @@
     "extensions/cleanroom-guard/index.ts": "d486ecfe4f3add0af5002e4c44e82649f6788dfd8fff3700aec68ff60f38384a",
     "extensions/cred/index.ts": "730e39e6b2bc4c777094caefacea6fd40215bb583ce8bbe481be29d2a8d4e6cb",
     "extensions/findings/index.ts": "72f869e9252d093b5aa46a4c120627da4a97b22ed8cf2756f634ee6afe2eee04",
-    "extensions/history-search/README.md": "28380194fe27f4095c265874e56bfea94015e2c715e8703f6d1766a182d749b2",
+    "extensions/history-search/README.md": "8b092eb1611701b21d854381ae8e6fb97f53ad35ea1d2ceaf9376fe5925d0c67",
     "extensions/history-search/index.ts": "32c8b1849843cb2640a1466f4215965beec8fa68b04ce7018b6b69747d369abf",
     "extensions/isomorphism/README.md": "ca8a7a7957f4779e76c61d78b06ff55557c44b1e3c8c3bd065580422edf9c80a",
     "extensions/isomorphism/index.ts": "7ceb146b7c7432b6377eac96a31e0d2e3da566cd54222c5856a49ae7f3701fe9",

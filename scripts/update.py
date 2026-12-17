@@ -49,7 +49,47 @@ from pathlib import Path
 MANIFEST = ".workbench.json"
 LAYOUT = ["AGENTS.md", "VERSION", "agents", "bin", "extensions", "prompts", "skills", "worker-extensions", "knowledge", "scripts"]
 PROTECTED = {"auth.json", "settings.json", "mcp.json", "models.json", "models-store.json",
-             "toolkit.json", "triage_state.json", "sessions", "teams", "backups", ".workbench.json"}
+             "toolkit.json", "triage_state.json", "keybindings.json", "sessions", "teams", "backups", ".workbench.json"}
+
+
+def seed_keybindings(agent: Path, repo: Path, dry_run: bool = False) -> str | None:
+    """Install/merge the default Ctrl+R history binding without clobbering user bindings."""
+    src = repo / "agent" / "keybindings.json"
+    if not src.is_file():
+        return None
+    try:
+        default = json.loads(src.read_text(encoding="utf-8-sig"))
+    except Exception:
+        return None
+    if not isinstance(default, dict):
+        return None
+    dst = agent / "keybindings.json"
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    if not dst.exists():
+        if not dry_run:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+        return "created"
+    try:
+        cur = json.loads(dst.read_text(encoding="utf-8-sig"))
+        if not isinstance(cur, dict):
+            raise ValueError("not a JSON object")
+    except Exception:
+        if not dry_run:
+            shutil.copy2(dst, dst.with_name(dst.name + f".local-{stamp}"))
+            shutil.copy2(src, dst)
+        return "replaced-invalid"
+    changed = False
+    for key, value in default.items():
+        if key not in cur:
+            cur[key] = value
+            changed = True
+    if not changed:
+        return None
+    if not dry_run:
+        shutil.copy2(dst, dst.with_name(dst.name + f".bak-{stamp}"))
+        dst.write_text(json.dumps(cur, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return "merged"
 
 
 def sha(p: Path) -> str:
@@ -181,7 +221,7 @@ def smoke(agent: Path) -> list[tuple[str, bool]]:
                 out.append((f"py {p.name}", False))
 
     # Config JSON: optional files are parsed only when present.
-    for rel in ("settings.json", "mcp.json", "toolkit.json", "run_gate.json",
+    for rel in ("settings.json", "keybindings.json", "mcp.json", "toolkit.json", "run_gate.json",
                 "triage_state.json", "models-store.json", "install/managed-install.json"):
         p = agent / rel
         if not p.exists():
@@ -307,6 +347,14 @@ def main() -> int:
     print(f"repo    {repo} @ {repo_commit(repo)}")
     print(f"agent   {agent}")
     print(f"baseline {manifest.get('commit', 'none')} ({len(manifest.get('files') or {})} files)")
+
+    kb = seed_keybindings(agent, repo, dry_run=args.dry_run)
+    if kb == "created":
+        print("keybindings.json: 已安装默认 Ctrl+R 历史绑定" + (" (dry-run)" if args.dry_run else ""))
+    elif kb == "merged":
+        print("keybindings.json: 已补齐默认 Ctrl+R 历史绑定（保留已有自定义）" + (" (dry-run)" if args.dry_run else ""))
+    elif kb == "replaced-invalid":
+        print("keybindings.json: 原文件不是有效 JSON 对象，已备份并写入默认绑定" + (" (dry-run)" if args.dry_run else ""))
 
     rows = plan_update(agent, sources)
     buckets = {k: [r for r in rows if r["state"] == k]
