@@ -24,16 +24,16 @@
 一键（Windows / Linux / macOS）：
 
 ```powershell
-# Windows（?cb=随机数 强制绕过 jsDelivr/浏览器对 @main 的旧缓存）
-powershell -c "$u='https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@main/scripts/install.ps1?cb=' + [guid]::NewGuid().ToString('N'); irm $u | iex"
+# Windows（jsDelivr 的 @main 有最长约 12h 缓存，用 commit-pinned URL 拿新脚本）
+powershell -c "irm https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@0b1abf6/scripts/install.ps1 | iex"
 ```
 
 ```bash
 # Linux / macOS / Git Bash
-curl -fsSL "https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@main/scripts/install.sh?cb=$(date +%s)" | bash
+curl -fsSL https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@0b1abf6/scripts/install.sh | bash
 ```
 
-再跑一次同样的命令就是增量更新。安装脚本默认跟随 `main` 最新提交（不锁 release）；已有仓库会先 `git pull`，非 git 的 zip 安装会重新下载最新 zip。如果输出里 `update.py` 只说“agent 层已经是最新，无需更新”，说明 `agent/` 文件没变（scripts/README 的改动已经在仓库 `git pull` 里拿到）；jsDelivr 对 `@main` 有缓存，必要时运行 `bash scripts/purge-cdn.sh --all` 或给 URL 加 `?cb=随机数`。`irm | iex` 管道模式用环境变量关掉某项：`$env:PI_NO_TOOLS="1"; $env:PI_NO_KNOWLEDGE="1"; powershell -c "irm ... | iex"`；Linux 管道后直接传参：`curl ... | bash -s -- --no-tools --no-knowledge`。
+再跑一次同样的命令就是增量更新。安装脚本默认跟随 `main` 最新提交（不锁 release）；已有仓库会先 `git pull`，非 git 的 zip 安装会重新下载最新 zip。注意：**jsDelivr 对 `@main` 会缓存最长约 12 小时，且 URL 加 `?cb=` 不能绕过**；所以上面固定到最新脚本 commit `0b1abf6`（脚本自身仍会拉取最新的 `main` 仓库）。以后脚本有改动时把 URL 里的 `@0b1abf6` 换成新的 commit；或者直接用 GitHub raw 的同一文件。如果输出里 `update.py` 只说“agent 层已经是最新，无需更新”，说明 `agent/` 文件没变（scripts/README 的改动已经在仓库 `git pull` 里拿到）。`irm | iex` 管道模式用环境变量关掉某项：`$env:PI_NO_TOOLS="1"; $env:PI_NO_KNOWLEDGE="1"; powershell -c "irm ... | iex"`；Linux 管道后直接传参：`curl ... | bash -s -- --no-tools --no-knowledge`。
 
 环境要求：**Python ≥ 3.10**、**Node.js ≥ 22.19**（`pi 1.10` 的 engines 要求）、git；磁盘建议 ≥ 8GB（重建知识库另需约 1GB feed 缓存）。
 

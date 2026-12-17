@@ -6,8 +6,8 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Minimal
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -DryRun
 #
-# Remote one-liner (no clone needed; cache-busted URL avoids stale jsDelivr/CDN):
-#   $u='https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@main/scripts/install.ps1?cb=' + [guid]::NewGuid().ToString('N'); irm $u | iex
+# Remote one-liner (no clone needed; pin a commit because jsDelivr @main is cached):
+#   irm https://cdn.jsdelivr.net/gh/qiuliang-liangqiu/Palingenesis@<commit>/scripts/install.ps1 | iex
 #
 # Env vars work too (useful for the piped form, where flags are not available):
 #   PI_API=1 PI_YES=1 PI_DRYRUN=1 PI_MINIMAL=1
