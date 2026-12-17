@@ -62,6 +62,27 @@ def http_ok(url: str) -> bool:
         return False
 
 
+def find_pi():
+    """Return the first runnable pi on PATH (skip stale managed-install shims)."""
+    names = ("pi.cmd", "pi.exe", "pi.bat", "pi") if IS_WIN else ("pi",)
+    seen = set()
+    for d in (os.environ.get("PATH") or "").split(os.pathsep):
+        if not d:
+            continue
+        for name in names:
+            p = os.path.join(d, name)
+            if not os.path.isfile(p):
+                continue
+            key = os.path.normcase(os.path.abspath(p))
+            if key in seen:
+                continue
+            seen.add(key)
+            rc, out = run([p, "--version"], 30)
+            if rc == 0 and out.strip():
+                return p
+    return None
+
+
 def pkg_manager() -> str:
     if IS_WIN:
         return "winget" if shutil.which("winget") else ""
@@ -120,8 +141,9 @@ def checks(root: Path) -> list[dict]:
     add("npm", bool(npm), run([npm, "-v"])[1].strip() if npm else "not found",
         fix="随 node 一起安装")
 
-    pi = shutil.which("pi") or shutil.which("pi.cmd") or shutil.which("pi.exe")
-    add("pi", bool(pi), "installed" if pi else "not found", fix="npm i -g @earendil-works/pi-coding-agent")
+    pi = find_pi()
+    add("pi", bool(pi), ("installed: " + pi) if pi else "not found",
+        fix="npm i -g @earendil-works/pi-coding-agent")
 
     agent = Path(os.environ.get("PI_AGENT_DIR") or (Path.home() / ".pi" / "agent"))
     free = disk_free_gb(agent)

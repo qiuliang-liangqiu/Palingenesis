@@ -241,8 +241,14 @@ def launch(code, note, extra_env=None, smoke=False):
                 f'(p/"STATUS.txt").write_text("STATUS: NEAR_MISS\\nnext: smoke-test\\n")')
         cmd = [sys.executable, "-c", stub]
     else:
-        node = shutil.which("node") or "node"
-        cmd = [node, PI_LAUNCHER, "-p", prompt, "--no-session"]
+        launcher = pathlib.Path(PI_LAUNCHER) if PI_LAUNCHER else None
+        managed = (launcher is not None and launcher.parent.parent / "install" / "current-version")
+        if launcher and launcher.is_file() and managed and managed.exists():
+            node = shutil.which("node") or "node"
+            cmd = [node, str(launcher), "-p", prompt, "--no-session"]
+        else:
+            pi_bin = os.environ.get("TEAM_PI_BIN") or shutil.which("pi") or "pi"
+            cmd = [pi_bin, "-p", prompt, "--no-session"]
         if os.environ.get("SLOTS_MODEL"):
             cmd += ["--model", os.environ["SLOTS_MODEL"]]
     try:

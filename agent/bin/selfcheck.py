@@ -76,31 +76,43 @@ def check_python_syntax():
     add("code", "python syntax (%d files)" % len(files), not bad, ",".join(bad[:5]))
 
 
+def _ts_strip_available():
+    """Node 22's --experimental-strip-types does not apply to --check; use the
+    module API to strip TS first, then syntax-check the resulting JavaScript."""
+    code = ("const m=require('node:module');"
+            "process.stdout.write(typeof m.stripTypeScriptTypes==='function'?'yes':'no')")
+    rc, out, err = run(["node", "--no-warnings", "-e", code], 15)
+    return rc == 0 and out.strip() == "yes"
+
+
 def check_ts_extensions():
     ext = glob.glob(os.path.join(ROOT, "extensions", "*", "index.ts"))
     bad = []
     if free_mb() < 1500:
         add("code", "ts syntax (%d extensions)" % len(ext), True,
             "skipped: only %dMB free (OOM risk)" % free_mb(), warn=True)
-    for f in ([] if free_mb() < 1500 else ext):
-        # node >= 23 dropped TS support in `--check`, and a real import drags
-        # in external deps (typebox) that only pi's loader resolves. So parse
-        # where possible; on newer node this check is a WARN and the real gate
-        # is `pi -p "reply OK"` loading every extension.
-        major = int((run(["node", "-v"], 10)[1] or "v0").strip().lstrip("v").split(".")[0] or 0)
-        if major >= 23:
-            add("code", "ts parse check", True,
-                "node %d: --check cannot parse TS; covered by pi load test" % major, warn=True)
-            return
-        rc, out, err = run(["node", "--max-old-space-size=192",
-                            "--experimental-strip-types", "--check", f], 60)
-        if rc != 0:
-            bad.append(os.path.basename(os.path.dirname(f)))
+    elif not _ts_strip_available():
+        add("code", "ts loads (%d extensions)" % len(ext), True,
+            "node lacks module.stripTypeScriptTypes; covered by pi load test", warn=True)
+    else:
+        import tempfile
+        stripper = ("const fs=require('node:fs');"
+                    "const {stripTypeScriptTypes}=require('node:module');"
+                    "const src=fs.readFileSync(process.argv[1],'utf8');"
+                    "fs.writeFileSync(process.argv[2],stripTypeScriptTypes(src,{mode:'strip'}));")
+        with tempfile.TemporaryDirectory(prefix="pi-ts-check-") as td:
+            for f in ext:
+                name = os.path.basename(os.path.dirname(f))
+                js = os.path.join(td, name + ".mjs")
+                rc, out, err = run(["node", "--no-warnings", "-e", stripper, f, js], 60)
+                if rc == 0:
+                    rc, out, err = run(["node", "--check", js], 60)
+                if rc != 0:
+                    bad.append(name)
+        add("code", "ts loads (%d extensions)" % len(ext), not bad, ",".join(bad[:5]))
     # strict load: no global `pi` may be referenced at module scope
     harness = os.path.join(ROOT, "bin", "rgkit", "ext_selftest.py")
     rc, out, err = run([PY, harness], 180) if os.path.exists(harness) else (1, "", "missing")
-    if free_mb() >= 1500:
-        add("code", "ts loads (%d extensions)" % len(ext), not bad, ",".join(bad[:5]))
     add("code", "run-gate loads without global pi", rc == 0 and "0/7" not in out,
         (out.strip().splitlines() or [""])[-1])
 
@@ -331,14 +343,41 @@ def check_pi_pin() -> None:
     txt = open(df, encoding="utf-8", errors="ignore").read()
     m = re.search(r"ARG\s+PI_VERSION=(\S+)", txt)
     want = m.group(1).strip() if m else ""
+    # Prefer a runnable global `pi` (npm install); only use the local shim when
+    # this agent dir really has a managed install tree. Older installs may
+    # still have a stale bin/pi shim even though pi comes from global npm.
     cands = []
-    if os.name == "nt":
-        cands = [os.path.join(ROOT, "bin", "pi.cmd"), os.path.join(ROOT, "bin", "pi.exe")]
-    cands += [os.path.join(ROOT, "bin", "pi"), "pi"]
-    exe = next((c for c in cands if c == "pi" or os.path.exists(c)), "pi")
-    rc, out, err = run([exe, "--version"], 60)
-    have = ((out or "") + (err or "")).strip().splitlines()
-    have = have[-1].strip() if have else ""
+    seen = set()
+    names = (("pi.cmd", "pi.exe", "pi.bat", "pi") if os.name == "nt" else ("pi",))
+    for d in (os.environ.get("PATH") or "").split(os.pathsep):
+        if not d:
+            continue
+        for name in names:
+            p = os.path.join(d, name)
+            if not os.path.isfile(p):
+                continue
+            key = os.path.normcase(os.path.abspath(p))
+            if key not in seen:
+                seen.add(key)
+                cands.append(p)
+    if os.path.exists(os.path.join(ROOT, "install", "current-version")):
+        for name in names:
+            p = os.path.join(ROOT, "bin", name)
+            if not os.path.isfile(p):
+                continue
+            key = os.path.normcase(os.path.abspath(p))
+            if key not in seen:
+                seen.add(key)
+                cands.append(p)
+    if not cands:
+        cands = ["pi"]
+    have = ""
+    for exe in cands:
+        rc, out, err = run([exe, "--version"], 60)
+        lines = ((out or "") + (err or "")).strip().splitlines()
+        if rc == 0 and lines:
+            have = lines[-1].strip()
+            break
     ok = bool(want) and bool(have) and want == have
     add("image", "pi version pin", ok,
         "Dockerfile=%s local=%s" % (want or "?", have or "?"), warn=not ok)

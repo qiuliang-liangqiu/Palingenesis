@@ -1,5 +1,4 @@
 @ECHO off
 REM pir = pi + history (same as: pi --resume)
-SETLOCAL
-CALL "%~dp0pi.cmd" --resume %*
+CALL pi --resume %*
 EXIT /B %ERRORLEVEL%

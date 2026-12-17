@@ -146,7 +146,7 @@ python work/slots.py run --kill-stale             # 15min 无新原语则换人�
 python work/slots.py status | inspect <code> --kill
 ```
 
-实现：`node <pi>/bin/pi-launcher.js -p <prompt> --no-session` 后端子进程 + 轮询（不是阻塞批），
+实现：`pi -p <prompt> --no-session` 后端子进程 + 轮询（不是阻塞批），
 日志 `work/slots/logs/<code>.log`，状态 `work/slots/state.json`，prompt 模板 `work/slots/TASK_TEMPLATE.md`。
 
 **分波原则**：快题 3 道一起滚动；**深度长活只占 1 个槽**，另 2 槽跑快题。不要把"深度长活"和

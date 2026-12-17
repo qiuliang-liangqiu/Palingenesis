@@ -92,6 +92,33 @@ def seed_keybindings(agent: Path, repo: Path, dry_run: bool = False) -> str | No
     return "merged"
 
 
+LEGACY_PI_SHIMS = ("bin/pi", "bin/pi.cmd", "bin/pi-launcher.js")
+
+
+def cleanup_legacy_pi_shims(agent: Path, dry_run: bool = False) -> list[str]:
+    """Remove old managed-install shims copied into agent/bin by older releases.
+
+    Those shims read <agent>/install/current-version. On npm-installed pi this
+    tree does not exist and the shims break `pi --version` (including when an
+    old ~/.pi/agent/bin is still on PATH). Keep them when a managed install is
+    actually present.
+    """
+    if (agent / "install" / "current-version").exists():
+        return []
+    removed = []
+    for rel in LEGACY_PI_SHIMS:
+        p = agent / rel
+        if not p.exists():
+            continue
+        if not dry_run:
+            try:
+                p.unlink()
+            except OSError:
+                continue
+        removed.append(rel)
+    return removed
+
+
 def sha(p: Path) -> str:
     # Line endings are not content: hash CRLF-normalised bytes so a Windows
     # checkout, a Linux clone and a copied install all agree (otherwise every
@@ -355,6 +382,11 @@ def main() -> int:
         print("keybindings.json: 已补齐默认 Ctrl+R 历史绑定（保留已有自定义）" + (" (dry-run)" if args.dry_run else ""))
     elif kb == "replaced-invalid":
         print("keybindings.json: 原文件不是有效 JSON 对象，已备份并写入默认绑定" + (" (dry-run)" if args.dry_run else ""))
+
+    stale_shims = cleanup_legacy_pi_shims(agent, dry_run=args.dry_run)
+    if stale_shims:
+        print("cleanup: 移除旧 managed-pi 残留 shim（无 install/current-version）: " +
+              ", ".join(stale_shims) + (" (dry-run)" if args.dry_run else ""))
 
     rows = plan_update(agent, sources)
     buckets = {k: [r for r in rows if r["state"] == k]

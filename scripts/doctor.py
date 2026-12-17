@@ -38,6 +38,30 @@ def run(cmd: list[str]) -> str | None:
         return None
 
 
+def find_pi():
+    """Find a runnable pi on PATH, skipping stale managed-install shims."""
+    names = ("pi.cmd", "pi.exe", "pi.bat", "pi") if os.name == "nt" else ("pi",)
+    first = None
+    seen = set()
+    for d in (os.environ.get("PATH") or "").split(os.pathsep):
+        if not d:
+            continue
+        for name in names:
+            p = os.path.join(d, name)
+            if not os.path.isfile(p):
+                continue
+            key = os.path.normcase(os.path.abspath(p))
+            if key in seen:
+                continue
+            seen.add(key)
+            if first is None:
+                first = p
+            out = run([p, "--version"])
+            if out:
+                return p, out
+    return first, None
+
+
 def _utf8_stdout() -> None:
     """Windows consoles default to GBK; never crash on a checkmark."""
     try:
@@ -60,8 +84,7 @@ def main() -> int:
     node = run(["node", "-v"])
     add("node", OK if node else WARN, node or "not found (eval/mirror skipped)")
 
-    pi_path = shutil.which("pi") or shutil.which("pi.cmd") or shutil.which("pi.exe")
-    pi = run([pi_path, "--version"]) if pi_path else None
+    pi_path, pi = find_pi()
     add("pi", OK if pi else WARN,
         pi or ("found but not runnable: " + pi_path if pi_path
                else "not on PATH (npm i -g @earendil-works/pi-coding-agent)"))
