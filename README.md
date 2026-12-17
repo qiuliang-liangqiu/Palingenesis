@@ -19,7 +19,7 @@
 - 训练相关脚本：`distill.py`、`sft_build.py`、`grpo_reward.py`、`grpo_rollout.py`，以及 `skills/ctf-dojo/`。
 - `run-gate` / `team-pool` / `prompt-injection-guard` 等扩展更新，6 小时时钟、多 flag 收尾（REOPEN-IDX）和自愈规则并入 `AGENTS.md`。
 
-## 安装
+## 安装/更新
 
 一键（Windows / Linux / macOS）：
 
