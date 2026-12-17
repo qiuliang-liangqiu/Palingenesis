@@ -36,6 +36,8 @@ param(
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
+$winProfileHelper = Join-Path $PSScriptRoot "win_profile.ps1"
+if (Test-Path $winProfileHelper) { . $winProfileHelper }
 $Dest     = if ($env:PI_AGENT_DIR) { $env:PI_AGENT_DIR } else { Join-Path $HOME ".pi\agent" }
 $Stamp    = Get-Date -Format "yyyyMMdd-HHmmss"
 $Backup   = Join-Path $Dest "backups\$Stamp-install"
@@ -170,14 +172,18 @@ if ($Minimal) {
     Warn "-Minimal: skipped (the agent layer does not need toolbox)"
 } else {
     $envFile = Join-Path $Dest "workbench.env"
-    Do-It { "`$env:PI_WORKBENCH = `"$RepoRoot\toolbox`"" | Set-Content -Path $envFile -Encoding UTF8 } "write workbench.env"
+    $toolbox = Join-Path $RepoRoot "toolbox"
+    Do-It { "`$env:PI_WORKBENCH = `"$toolbox`"" | Set-Content -Path $envFile -Encoding UTF8 } "write workbench.env"
     Ok "wrote $envFile"
 
-    $profilePath = $PROFILE.CurrentUserAllHosts
+    # Make PI_WORKBENCH available to new shells without requiring a profile
+    # script (works even when ExecutionPolicy blocks unsigned profiles).
+    Do-It { [Environment]::SetEnvironmentVariable("PI_WORKBENCH", $toolbox, "User") } "set user env PI_WORKBENCH"
+
+    $profilePath = if (Get-Command Get-PiAllHostsProfilePath -ErrorAction SilentlyContinue) {
+        Get-PiAllHostsProfilePath
+    } else { $PROFILE.CurrentUserAllHosts }
     if (-not $profilePath) {
-        # A fresh profile (or a test harness) may not have a Documents folder
-        # yet; $PROFILE is then empty and Test-Path/Get-Content throw. Fall
-        # back to the conventional path instead of dying at step 5.
         $docs = [Environment]::GetFolderPath("MyDocuments")
         if (-not $docs) {
             $docs = Join-Path $HOME "Documents"
@@ -185,39 +191,69 @@ if ($Minimal) {
         }
         $profilePath = Join-Path $docs "WindowsPowerShell\profile.ps1"
     }
-    $marker = "# >>> pi-agent workbench >>>"
-    # PS 5.1 only dot-sources .ps1 files: `. "workbench.env"` silently does nothing.
-    # Load the snippet through Invoke-Expression so any file extension works.
-    $loader = "if (Test-Path `"$envFile`") { Get-Content `"$envFile`" -Raw | Invoke-Expression }"
-    $legacy = ". `"$envFile`""
-    $hasMarker = (Test-Path $profilePath) -and (Select-String -Path $profilePath -SimpleMatch $marker -Quiet)
-    if ($hasMarker) {
-        $profileText = Get-Content -Path $profilePath -Raw
-        if ($profileText.Contains($legacy)) {
-            Do-It { $profileText.Replace($legacy, $loader) | Set-Content -Path $profilePath -Encoding UTF8 } "repair profile loader"
-            if ($DryRun) { Write-Host "    [dry-run] would repair loader in $profilePath" } else { Ok "repaired loader in $profilePath" }
-        } elseif ($profileText.Contains($loader)) {
-            Ok "$profilePath already loads workbench.env"
-        } else {
-            Ok "$profilePath already has the workbench block"
+    $policy = if (Get-Command Get-PiPersistentExecutionPolicy -ErrorAction SilentlyContinue) {
+        Get-PiPersistentExecutionPolicy
+    } else { "Restricted" }
+    $profileAllowed = if (Get-Command Test-PiProfileScriptsAllowed -ErrorAction SilentlyContinue) {
+        Test-PiProfileScriptsAllowed -Policy $policy
+    } else { $false }
+    if (-not $profileAllowed) {
+        # Old bootstrap versions appended a loader here and made every new
+        # PowerShell window fail under the default Restricted policy. Remove
+        # only our marker block; delete the file if nothing else remains.
+        $profileOther = $false
+        if (Get-Command Remove-PiWorkbenchProfileBlock -ErrorAction SilentlyContinue) {
+            $res = Remove-PiWorkbenchProfileBlock -ProfilePath $profilePath -DryRun:$DryRun
+            if ($res -eq "deleted") { Ok "removed blocked profile loader: $profilePath" }
+            elseif ($res -eq "cleaned") {
+                Ok "removed pi workbench block from $profilePath (other content kept)"
+                $profileOther = $true
+            } elseif ($res -eq "would-delete") {
+                Write-Host "    [dry-run] would delete $profilePath (contains only pi workbench block)"
+            } elseif ($res -eq "would-clean") {
+                Write-Host "    [dry-run] would remove pi workbench block from $profilePath (other content kept)"
+                $profileOther = $true
+            }
+        }
+        Warn "ExecutionPolicy=$policy blocks unsigned profile.ps1; using persistent user env PI_WORKBENCH instead"
+        if ($profileOther) {
+            Warn "$profilePath still has other content; remove it or allow local scripts (Set-ExecutionPolicy -Scope CurrentUser RemoteSigned) if PowerShell reports an error"
         }
     } else {
-        $go = $Yes -or $DryRun
-        if (-not $go) {
-            $answer = Read-Host "    append to $profilePath ? [Y/n]"
-            $go = -not ($answer -match '^[nN]')
-        }
-        if ($go) {
-            Do-It {
-                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $profilePath) | Out-Null
-                Add-Content -Path $profilePath -Value @("", $marker, $loader, "# <<< pi-agent workbench <<<")
-            } "update profile"
-            if ($DryRun) { Write-Host "    [dry-run] would update $profilePath" } else { Ok "updated $profilePath" }
+        $marker = "# >>> pi-agent workbench >>>"
+        # PS 5.1 only dot-sources .ps1 files: `. "workbench.env"` silently does nothing.
+        # Load the snippet through Invoke-Expression so any file extension works.
+        $loader = "if (Test-Path `"$envFile`") { Get-Content `"$envFile`" -Raw | Invoke-Expression }"
+        $legacy = ". `"$envFile`""
+        $hasMarker = (Test-Path $profilePath) -and (Select-String -Path $profilePath -SimpleMatch $marker -Quiet)
+        if ($hasMarker) {
+            $profileText = Get-Content -Path $profilePath -Raw
+            if ($profileText.Contains($legacy)) {
+                Do-It { $profileText.Replace($legacy, $loader) | Set-Content -Path $profilePath -Encoding UTF8 } "repair profile loader"
+                if ($DryRun) { Write-Host "    [dry-run] would repair loader in $profilePath" } else { Ok "repaired loader in $profilePath" }
+            } elseif ($profileText.Contains($loader)) {
+                Ok "$profilePath already loads workbench.env"
+            } else {
+                Ok "$profilePath already has the workbench block"
+            }
         } else {
-            Warn "skipped; add manually:  $loader"
+            $go = $Yes -or $DryRun
+            if (-not $go) {
+                $answer = Read-Host "    append to $profilePath ? [Y/n]"
+                $go = -not ($answer -match '^[nN]')
+            }
+            if ($go) {
+                Do-It {
+                    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $profilePath) | Out-Null
+                    Add-Content -Path $profilePath -Value @("", $marker, $loader, "# <<< pi-agent workbench <<<")
+                } "update profile"
+                if ($DryRun) { Write-Host "    [dry-run] would update $profilePath" } else { Ok "updated $profilePath" }
+            } else {
+                Warn "skipped; add manually:  $loader"
+            }
         }
     }
-    $env:PI_WORKBENCH = Join-Path $RepoRoot "toolbox"
+    $env:PI_WORKBENCH = $toolbox
 }
 
 # ---------------------------------------------------------------- 6. smoke
@@ -363,7 +399,7 @@ Write-Host @"
 
   agent dir : $Dest
   backup    : $Backup  (if anything was replaced)
-  workbench : `$env:PI_WORKBENCH = "$RepoRoot\toolbox"
+  workbench : `$env:PI_WORKBENCH = "$RepoRoot\toolbox" (also persisted at User scope)
 
   next:
     1) edit $Dest\settings.json (provider/model)

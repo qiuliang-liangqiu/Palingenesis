@@ -51,7 +51,7 @@ bash scripts/bootstrap.sh --minimal   # 只装 agent 层，不动系统和数据
 python scripts/doctor.py              # 装完体检
 ```
 
-Windows 用 `powershell -ExecutionPolicy Bypass -File scripts\bootstrap.ps1 -Api`，参数一样。
+Windows 用 `powershell -ExecutionPolicy Bypass -File scripts\bootstrap.ps1 -Api`，参数一样。Windows 上 `PI_WORKBENCH` 会同时写入持久用户环境变量；只有执行策略允许本地未签名脚本时才写 `profile.ps1`，因此默认 Restricted 策略下不会出现 profile 无法加载的报错。旧版留下的 workbench profile 块可用 `scripts\update.ps1` 自动清理。
 
 `bootstrap` 可以重复跑。它会检查环境、备份旧配置、把 `agent/` 装进 `~/.pi/agent`、只在缺失时复制 settings 示例、写 `workbench.env`，最后跑一遍冒烟。`auth.json` / `settings.json` / `mcp.json` 不会被覆盖。默认自动：装缺失前置（python/node/npm/pi）、按当前系统下载安装工具链、从公开源重建 `knowledge/cve.db`（NVD + Exploit-Index/EPSS/KEV）和 `knowledge/threat-kb.db`（CWE/CAPEC/ATT&CK/OSV），feed 缓存在 `~/.pi/agent/knowledge/.feeds`。想跳过用 `--no-prereq` / `--no-tools` / `--no-knowledge` / `--no-sudo`，`--minimal` 全部跳过，`--rebuild-knowledge` 强制重建；也可用 `PI_KNOWLEDGE_FEEDS=/path` 复用已下载的 feed。常用开关：`--dry-run`、`--yes`、`--minimal`、`--api`。
 

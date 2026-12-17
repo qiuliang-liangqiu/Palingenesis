@@ -47,6 +47,26 @@ if (-not $NoPull -and (Test-Path (Join-Path $Repo ".git"))) {
     }
 }
 
+# Repair legacy bootstrap profile loader when the persistent execution policy
+# blocks unsigned profile.ps1 (otherwise every new PowerShell window errors).
+$winProfileHelper = Join-Path $Repo "scripts\win_profile.ps1"
+if (Test-Path $winProfileHelper) {
+    . $winProfileHelper
+    $policy = Get-PiPersistentExecutionPolicy
+    if (-not (Test-PiProfileScriptsAllowed -Policy $policy)) {
+        $profilePath = Get-PiAllHostsProfilePath
+        $res = Remove-PiWorkbenchProfileBlock -ProfilePath $profilePath -DryRun:$DryRun
+        if ($res -eq "deleted") { Write-Host "   removed blocked profile loader: $profilePath" }
+        elseif ($res -eq "cleaned") { Write-Host "   removed pi workbench block from $profilePath (other content kept)" }
+        elseif ($res -eq "would-delete") { Write-Host "   [dry-run] would delete $profilePath (contains only pi workbench block)" }
+        elseif ($res -eq "would-clean") { Write-Host "   [dry-run] would remove pi workbench block from $profilePath (other content kept)" }
+        if (-not $DryRun) {
+            [Environment]::SetEnvironmentVariable("PI_WORKBENCH", (Join-Path $Repo "toolbox"), "User")
+        }
+        Write-Host "   ExecutionPolicy=$policy blocks profile.ps1; using persistent PI_WORKBENCH env var" -ForegroundColor Yellow
+    }
+}
+
 $args2 = @("--repo", $Repo)
 if ($DryRun) { $args2 += "--dry-run" }
 if ($KeepLocal) { $args2 += "--keep-local" }
