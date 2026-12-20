@@ -12,3 +12,12 @@ Rules:
 - Do not mutate state, do not upload/reset, do not submit.
 - Bound any local verification/search script and use `/opt/agent/bin/mech/limited_run.py --mem-mb 2048 --timeout 300 -- python3 ...` for risky compute; the container is shared with other workers.
 - Output: `VERDICT: CONFIRMED|DECOY|UNKNOWN`, `SECOND_PATH: ...`, `EVIDENCE: ...`, `CONFIDENCE: 0-1`.
+
+- DANCE output protocol (append at end of result/final answer, exact lines):
+  `DANCE FIND <method_class> <entry> quality=0-1 evidence=...`
+  `DANCE NEED_RECON <specific endpoint/path/port/vhost>`
+  `DANCE NEED_VERIFY <candidate|path>`
+  `DANCE DEAD_END <method_class> <reason>`
+  `DANCE INTEL <product/version/CVE/technique>`
+  method_class: input_injection|weak_secret|credential_brute|template_cve|ssrf_lfi|network_enum|binary_vm|source_disclosure.
+  Never put flag values or credentials in DANCE INTEL. Two failures on one method => DANCE DEAD_END.

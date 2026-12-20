@@ -74,6 +74,21 @@ PLANNER_EXT = ROOT / "extensions" / "planner" / "index.ts"
 RECALL_EXT = ROOT / "extensions" / "recall" / "index.ts"
 BOARD_EXT = ROOT / "extensions" / "board" / "index.ts"
 ISOMORPHISM_EXT = ROOT / "extensions" / "isomorphism" / "index.ts"
+# Hive-SWARM Phase 0 helpers (structured DANCE / pheromone).
+_BIN_DIR = str(Path(__file__).resolve().parent)
+if _BIN_DIR not in sys.path:
+    sys.path.insert(0, _BIN_DIR)
+try:
+    from hive import (
+        extract_dances as hive_extract_dances,
+        record_dances as hive_record_dances,
+        need_recon_in_files as hive_need_recon_in_files,
+        blocked_methods as hive_blocked_methods,
+        digest as hive_digest,
+    )
+except Exception:  # pragma: no cover - image without bin/hive.py
+    hive_extract_dances = hive_record_dances = hive_need_recon_in_files = None
+    hive_blocked_methods = hive_digest = None
 ORACLE_EXT = ROOT / "extensions" / "oracle" / "index.ts"
 RELAY_EXT = ROOT / "extensions" / "relay" / "index.ts"
 PY = sys.executable
@@ -177,6 +192,7 @@ ORPHAN_KILL_MAX_S = float(os.environ.get("TEAM_ORPHAN_KILL_MAX_S", "3600"))
 BACKFILL_MAX_AGE = float(os.environ.get("TEAM_BACKFILL_MAX_AGE", "21600"))
 AUTO_RECON = os.environ.get("TEAM_AUTO_RECON", "1") != "0"
 RECON_WINDOW_S = float(os.environ.get("TEAM_RECON_WINDOW_S", "1800"))
+AUTO_RECON_PER_BOX = int(os.environ.get("TEAM_AUTO_RECON_PER_BOX", "2"))
 CANDIDATE_MAX_AGE = float(os.environ.get("TEAM_CANDIDATE_MAX_AGE", "21600"))
 STALL_CLOSE_S = float(os.environ.get("TEAM_STALL_CLOSE_S", os.environ.get("TBENCH_STALL_CLOSE_S", "900")))
 SOLVED_HOLD_S = float(os.environ.get("TEAM_SOLVED_HOLD_S", "600"))
@@ -258,7 +274,16 @@ Hard rules for this worker:
 - ONE lane per attempt: if the lane needs a different surface, write
   `NEXT: <lane>` instead of switching mid-run (the next batch picks it up).
 - Two failures on the same chain: switch payload/context (A path shift / B chain
-  switch) or write `NEED_RECON <what to enumerate>` instead of retrying.
+  switch) or write `DANCE NEED_RECON <what to enumerate>` in the result file instead of retrying.
+- DANCE output protocol (write at the end of the result file, one per line):
+  DANCE FIND <method_class> <entry> quality=0-1 evidence=...
+  DANCE NEED_RECON <specific endpoint/path/port/vhost>
+  DANCE NEED_VERIFY <candidate|path>
+  DANCE DEAD_END <method_class> <reason>
+  DANCE INTEL <product/version/CVE/technique>
+  DANCE HANDOFF <state/next>
+  method_class: input_injection|weak_secret|credential_brute|template_cve|ssrf_lfi|network_enum|binary_vm|source_disclosure.
+  Never put flag values or credentials in DANCE INTEL.
 - Before ending, write the `Result file:` named in the task (worker-*.md) with FACTS / CANDIDATE / NEXT / CONFIDENCE.
 - FINAL MESSAGE must be exactly one raw JSON object, nothing else:
   {"accepted": true, "data": {"description": "<incremental facts only, no blobs>"}}
@@ -790,24 +815,112 @@ def recover_job(j: dict) -> bool:
     return True
 
 
-def _maybe_auto_recon(j: dict) -> None:
-    """C-mode self-heal: an exploit worker that asks for recon gets one recon job.
+def _job_hive_text(tdir: Path, j: dict) -> str:
+    """Text used for DANCE parsing: recovered summary + box-local result files."""
+    jid = str(j.get("id") or "")
+    parts = [str(j.get("text") or "")]
+    for name in (f"worker-{jid}.md", f"result-{jid}.md"):
+        try:
+            p = tdir / name
+            if p.is_file() and p.stat().st_size <= (2 << 20):
+                parts.append(p.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+    return "\n".join(x for x in parts if x)
 
-    A/B (path/chain switch) remain model decisions; this only covers the
-    explicit `NEED_RECON` / `STALLED` signal, with a per-job marker to avoid
-    loops.
+
+def _record_job_dances(j: dict) -> list[dict]:
+    """Record DANCE lines once per job; marker is written only after parsing."""
+    code = str(j.get("code") or "")
+    jid = str(j.get("id") or "")
+    if not code or not jid or hive_record_dances is None:
+        return []
+    tdir = TEAMS / code
+    marker = tdir / f"dance-{jid}.done"
+    text = _job_hive_text(tdir, j)
+    if not text.strip():
+        return []
+    if marker.exists():
+        return hive_extract_dances(text) if hive_extract_dances else []
+    try:
+        recs = hive_record_dances(code, str(j.get("agent") or ""), jid, text)
+    except Exception:
+        return []
+    try:
+        marker.write_text(str(_now()), encoding="utf-8")
+    except OSError:
+        pass
+    return recs
+
+
+def _current_target_addr(tdir: Path) -> str:
+    """Current target address; CURRENT-TARGET wins over stale addr.txt."""
+    for name in ("CURRENT-TARGET.txt", "addr.txt"):
+        p = tdir / name
+        try:
+            txt = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        m = re.search(r"container_addr\s*:\s*(\[[^\]]*\]|[^\s]+)", txt)
+        if m:
+            raw = m.group(1)
+            try:
+                v = json.loads(raw) if raw.startswith("[") else raw.strip("\"'")
+                if isinstance(v, list):
+                    val = ",".join(str(x).strip() for x in v if str(x).strip())
+                elif isinstance(v, str):
+                    val = v.strip()
+                else:
+                    val = ""
+                if val:
+                    return val
+            except Exception:
+                pass
+        ips = re.findall(r"(?:\[[0-9a-fA-F:]+\]|[0-9a-fA-F:.]+):\d+", txt)
+        if ips:
+            return ",".join(ips[:4])
+    return ""
+
+
+def _recent_auto_recon_count(tdir: Path) -> int:
+    cutoff = _now() - RECON_WINDOW_S
+    n = 0
+    try:
+        for p in tdir.glob("recon-*.done"):
+            try:
+                if p.stat().st_mtime >= cutoff:
+                    n += 1
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return n
+
+
+def _maybe_auto_recon(j: dict, dances: list[dict] | None = None) -> None:
+    """Hive C-mode: only an explicit DANCE NEED_RECON from a result spawns recon.
+
+    No STALLED keyword, no substring matching, no marker-before-dispatch:
+    - exact `DANCE NEED_RECON <request>` only
+    - bounded per box (AUTO_RECON_PER_BOX / RECON_WINDOW_S)
+    - address from CURRENT-TARGET (not stale addr.txt)
+    - marker written only after dispatch() returns rc=0
     """
     if not AUTO_RECON or triage_active():
         return
-    if str(j.get("agent") or "") != "exploit":
+    if str(j.get("agent") or "") not in ("exploit", "verifier"):
         return
     if j.get("status") not in ("done", "error", "orphaned"):
         return
     stamp = float(j.get("ended") or j.get("created") or 0)
     if _now() - stamp > RECON_WINDOW_S:
         return
-    text = str(j.get("text") or "")
-    if "NEED_RECON" not in text and "STALLED" not in text:
+    if dances is None:
+        dances = _record_job_dances(j)
+    need = [d for d in (dances or [])
+            if str(d.get("kind") or "").upper() == "NEED_RECON"
+            and str(d.get("text") or "").strip()]
+    if not need:
         return
     code = str(j.get("code") or "")
     jid = str(j.get("id") or "")
@@ -819,10 +932,9 @@ def _maybe_auto_recon(j: dict) -> None:
     marker = tdir / f"recon-{jid}.done"
     if marker.exists():
         return
-    try:
-        addr = (tdir / "addr.txt").read_text(encoding="utf-8").strip()
-    except OSError:
-        addr = ""
+    if AUTO_RECON_PER_BOX >= 0 and _recent_auto_recon_count(tdir) >= AUTO_RECON_PER_BOX:
+        return
+    addr = _current_target_addr(tdir)
     if not addr:
         return
     try:
@@ -831,7 +943,7 @@ def _maybe_auto_recon(j: dict) -> None:
                    if x.get("status") in ("running", "queued")]
         mt = max_total()
         if mt and len(running) >= mt:
-            return  # retry after a slot frees; do not burn the marker
+            return
         if MAX_PER_BOX and len([x for x in running if x.get("code") == code]) >= MAX_PER_BOX:
             return
         if any(
@@ -839,20 +951,32 @@ def _maybe_auto_recon(j: dict) -> None:
             and x.get("status") in ("running", "queued")
             for x in running
         ):
-            marker.write_text("already running", encoding="utf-8")
+            # Already serving a recon request for this box; mark so the same
+            # request cannot spawn a duplicate after that job finishes.
+            try:
+                marker.write_text("already-running", encoding="utf-8")
+            except OSError:
+                pass
             return
     except Exception:
         return
+    request = str(need[0].get("text") or "").strip()[:400]
     task = (
-        f"Box {code} at {addr}. Exploit worker {jid} returned NEED_RECON/STALLED. "
-        f"Read {tdir}/result-{jid}.md and {tdir}/notes.md; enumerate the requested "
-        f"surface; write {tdir}/facts.md. Do not repeat the failed chain."
+        f"Box {code} at {addr}. DANCE NEED_RECON from {j.get('agent') or 'exploit'} worker {jid}: {request}. "
+        f"Read {tdir}/result-{jid}.md, {tdir}/dance.jsonl and {tdir}/notes.md; enumerate ONLY the requested "
+        f"surface; write facts.md. Do not repeat the failed chain. End with DANCE FIND/DEAD_END if useful."
     )
     try:
-        marker.write_text(str(_now()), encoding="utf-8")
-    except OSError:
-        pass
-    dispatch(code, "recon", task)
+        rc = int(dispatch(code, "recon", task))
+    except SystemExit:
+        rc = 1
+    except Exception:
+        rc = 1
+    if rc == 0:
+        try:
+            marker.write_text(str(_now()), encoding="utf-8")
+        except OSError:
+            pass
 
 
 def _worker_context(tdir: Path, code: str) -> str:
@@ -1786,8 +1910,11 @@ def poll(wait: float = 0) -> int:
                             recovered=True,
                             text=j.get("text") or "",
                         )
-                    if j.get("text"):
-                        _maybe_auto_recon(j)
+                if j.get("status") in ("done", "error", "orphaned"):
+                    if j.get("text") or any((TEAMS / str(j.get("code") or "") / n).exists()
+                                            for n in (f"worker-{j.get('id')}.md", f"result-{j.get('id')}.md")):
+                        recs = _record_job_dances(j)
+                        _maybe_auto_recon(j, recs)
         except Exception as exc:  # noqa: BLE001
             print(f"[team] poll/recover: {exc}", file=sys.stderr)
 
@@ -2329,30 +2456,18 @@ def _stall_code() -> str | None:
 
 
 def _recon_code() -> str | None:
-    """Surface a worker's NEED_RECON request to the main agent."""
+    """Surface a box with an exact DANCE NEED_RECON request in a result file."""
+    if hive_need_recon_in_files is None:
+        return None
     try:
         for tdir in sorted(TEAMS.iterdir()):
             if not tdir.is_dir():
                 continue
             if any((tdir / n).exists() for n in ("closed", "reaped.json", ".hold")):
                 continue
-            candidates = (list(tdir.glob("worker-*.md"))
-                          + list(tdir.glob("result-*.md"))
-                          + list(tdir.glob("candidates-*.md")))
-            candidates += [tdir / "result.md", tdir / "notes.md", tdir / "candidates.md"]
             opened = _read_float(tdir / "opened_at", 0.0)
-            for p in candidates:
-                try:
-                    if not p.is_file():
-                        continue
-                    if opened and p.stat().st_mtime < opened - 5:
-                        continue
-                    if not opened and _now() - p.stat().st_mtime > CANDIDATE_MAX_AGE:
-                        continue
-                    if "NEED_RECON" in p.read_text(encoding="utf-8", errors="replace"):
-                        return tdir.name
-                except OSError:
-                    continue
+            if opened and hive_need_recon_in_files(tdir.name, opened):
+                return tdir.name
     except OSError:
         pass
     return None
@@ -2411,6 +2526,13 @@ def clock() -> str:
     recon = _recon_code()
     if recon:
         s += f" | RECON {recon}"
+    if hive_digest is not None:
+        try:
+            dig = hive_digest()
+            if dig:
+                s += " | " + dig
+        except Exception:
+            pass
     try:
         pid = int((TEAMS / "enforce.pid").read_text(encoding="utf-8").strip())
         if alive(pid):

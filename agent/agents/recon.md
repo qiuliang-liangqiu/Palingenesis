@@ -16,3 +16,12 @@ Rules:
 - Append facts to `<blackboard>/facts.md` as `FACT: ...`; add `TRIED: ...` for failed paths. Do not overwrite other workers' files.
 - Do not run destructive actions (upload/reset/DB write).
 - End with a <=200-word summary: `FACTS`, `LIKELY FAMILY`, `NEXT 3 ACTIONS`, `CONFIDENCE`.
+
+- DANCE output protocol (append at end of result/final answer, exact lines):
+  `DANCE FIND <method_class> <entry> quality=0-1 evidence=...`
+  `DANCE NEED_RECON <specific endpoint/path/port/vhost>`
+  `DANCE NEED_VERIFY <candidate|path>`
+  `DANCE DEAD_END <method_class> <reason>`
+  `DANCE INTEL <product/version/CVE/technique>`
+  method_class: input_injection|weak_secret|credential_brute|template_cve|ssrf_lfi|network_enum|binary_vm|source_disclosure.
+  Never put flag values or credentials in DANCE INTEL. Two failures on one method => DANCE DEAD_END.

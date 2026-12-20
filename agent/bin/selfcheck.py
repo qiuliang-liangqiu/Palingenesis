@@ -123,10 +123,11 @@ def check_suites(fast=False):
               ("rgkit/solve_selftest.py", "4/4"),
               ("rgkit/solvers_selftest.py", "15/15"),
               ("rgkit/ext_selftest.py", "7/7"),
-              ("rgkit/cleanroom_selftest.py", "9/9")]
+              ("rgkit/cleanroom_selftest.py", "9/9"),
+              ("rgkit/hive_selftest.py", "20/20")]
     if fast or free_mb() < 1200:
         why = "--fast" if fast else "only %dMB free" % free_mb()
-        add("tests", "5 suites", True, "skipped (%s)" % why, warn=True)
+        add("tests", "%d suites" % len(suites), True, "skipped (%s)" % why, warn=True)
         return
     for rel, expect in suites:
         p = os.path.join(ROOT, "bin", rel)
@@ -319,7 +320,7 @@ def check_capability():
     fo = os.path.join(ROOT, "bin", "rgkit", "solve.py")
     add("capability", "elf/oracle solvers", os.path.exists(fo), "solve.py")
     for rel in ("bin/rgkit/pace.py", "bin/purge_old_records.py", "bin/rgkit/eval_boot.py",
-                "bin/stage_sync.py", "bin/submit_guard.py"):
+                "bin/stage_sync.py", "bin/submit_guard.py", "bin/hive.py"):
         add("capability", os.path.basename(rel), os.path.exists(os.path.join(ROOT, rel)), rel)
 
 
