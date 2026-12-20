@@ -198,6 +198,9 @@ function runBoard(ctx: ExtensionContext, args: string[], allowMissing = false): 
 			encoding: "utf8",
 			timeout: 15_000,
 			windowsHide: true,
+			// Node's execFileSync inherits stderr by default; without this, board.py
+			// validation errors bypass the tool result and overwrite the TUI/input box.
+			stdio: ["ignore", "pipe", "pipe"],
 			env: process.env,
 		}).trim();
 	} catch (error) {
@@ -292,7 +295,7 @@ function runFingerprint(ctx: ExtensionContext, args: string[]): string {
 	return execFileSync(
 		PYTHON,
 		[FP_SCRIPT, "similar", "--root", PI_ROOT, "--board", boardFilePath(ctx), ...args],
-		{ encoding: "utf8", timeout: 20_000, windowsHide: true, env: process.env },
+		{ encoding: "utf8", timeout: 20_000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: process.env },
 	).trim();
 }
 
