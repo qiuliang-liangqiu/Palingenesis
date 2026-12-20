@@ -392,6 +392,17 @@ async function runSingleAgent(
 	for (const skillsDir of [path.join(getAgentDir(), "skills"), "/opt/pi/skills"]) {
 		if (fs.existsSync(skillsDir)) args.push("--skill", skillsDir);
 	}
+	// Load the bounded compaction guard in worker processes too.
+	for (const compactExt of [
+		path.join(getAgentDir(), "extensions", "compact-guard", "index.ts"),
+		"/opt/agent/extensions/compact-guard/index.ts",
+		"/opt/pi/extensions/compact-guard/index.ts",
+	]) {
+		if (fs.existsSync(compactExt)) {
+			args.push("-e", compactExt);
+			break;
+		}
+	}
 	const inheritsDispatchConfig = !agent.model;
 	const model = agent.model ?? dispatchDefaults.model;
 	if (model) args.push("--model", model);
@@ -402,6 +413,7 @@ async function runSingleAgent(
 
 	let tmpPromptDir: string | null = null;
 	let tmpPromptPath: string | null = null;
+	let workerTmpDir: string | null = null;
 	const currentResult: SingleResult = {
 		agent: agentName,
 		agentSource: agent.source,
@@ -514,6 +526,16 @@ async function runSingleAgent(
 				// Mark subagent children so local team_pool/framework refuse
 				// start/close/submit/dispatch even if a token ever leaks in.
 				childEnv.TEAM_WORKER = "1";
+				// Isolate each worker's temp files so fixed names like /tmp/triage.txt
+				// can never leak another worker's output/state.
+				try {
+					workerTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-worker-tmp-"));
+					childEnv.TMPDIR = workerTmpDir;
+					childEnv.TMP = workerTmpDir;
+					childEnv.TEMP = workerTmpDir;
+				} catch {
+					/* best effort */
+				}
 				proc = spawn(invocation.command, invocation.args, {
 					cwd: effectiveCwd,
 					shell: false,
@@ -592,6 +614,13 @@ async function runSingleAgent(
 		if (tmpPromptDir) {
 			try {
 				fs.rmdirSync(tmpPromptDir);
+			} catch {
+				/* ignore */
+			}
+		}
+		if (workerTmpDir) {
+			try {
+				fs.rmSync(workerTmpDir, { recursive: true, force: true });
 			} catch {
 				/* ignore */
 			}

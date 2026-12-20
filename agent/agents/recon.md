@@ -10,6 +10,9 @@ Rules:
 - Work only on the assigned `container_addr`. Do not call any platform API, do not start/close containers, do not submit flags.
 - Your goal is facts, not exploitation: `curl -D-` the root, title/Server header, static JS/API strings, robots/openapi/.git/src paths, default pages, error differences, banners, ports already present in the address.
 - Use `bash` with short timeouts (`-m 5`, `timeout 15`). Do not full-port-scan when the address already gives the port.
+- Bound any local search/reverse script: cap outputs, prefer DP/memoization, and use `/opt/agent/bin/mech/limited_run.py --mem-mb 2048 --timeout 300 -- python3 ...` for risky compute (shared container memory).
+- After fingerprinting a product/version, run `python3 /opt/agent/bin/mech/tpl_search.py --q "<product/vendor/alias/CVE>"` and `python3 /opt/agent/bin/rgkit/cve_fts.py query --q "<product>"` and record promising template paths in facts.md.
+- Record `/login` returning 500 as an observation, not "broken": note the form fields/endpoints so exploit can run `/opt/agent/bin/mech/login_sqli_probe.py` first.
 - Append facts to `<blackboard>/facts.md` as `FACT: ...`; add `TRIED: ...` for failed paths. Do not overwrite other workers' files.
 - Do not run destructive actions (upload/reset/DB write).
 - End with a <=200-word summary: `FACTS`, `LIKELY FAMILY`, `NEXT 3 ACTIONS`, `CONFIDENCE`.

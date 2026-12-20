@@ -395,7 +395,9 @@ def check_stage() -> None:
         add("image", "stage sync", True, "no stage dir (local only)", warn=True)
         return
     drift, missing = [], []
-    for sub in ("bin", "extensions", "framework", "agents"):
+    skip_rel = {"bin/pi", "bin/pi.cmd", "bin/pi-launcher.js"}
+    skip_prefix = ("extensions/team-pool/",)
+    for sub in ("bin", "extensions", "framework", "agents", "prompts", "worker-extensions"):
         base = os.path.join(ROOT, sub)
         if not os.path.isdir(base):
             continue
@@ -405,7 +407,9 @@ def check_stage() -> None:
                 if not f.endswith((".py", ".ts", ".js", ".sh")):
                     continue
                 p = os.path.join(dp, f)
-                rel = os.path.relpath(p, ROOT)
+                rel = os.path.relpath(p, ROOT).replace(os.sep, "/")
+                if rel in skip_rel or rel.startswith(skip_prefix):
+                    continue
                 q = os.path.join(stg, rel)
                 if not os.path.exists(q):
                     missing.append(rel)

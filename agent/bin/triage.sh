@@ -1,9 +1,13 @@
 #!/bin/bash
 # 30-60 second shallow fingerprint for one TSecBench target.
 # Usage: triage.sh <container_addr> [outfile]
+# Always writes/produces output through a private temp file first, so concurrent
+# workers sharing /tmp can never print another box's address/fingerprint.
 set -u
 addr="${1:?usage: triage.sh <addr> [outfile]}"
-out="${2:-/tmp/triage.txt}"
+out="${2:-}"
+tmp="$(mktemp "${TMPDIR:-/tmp}/triage.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
 case "$addr" in
   http://*|https://*) url="$addr" ;;
   *) url="http://$addr" ;;
@@ -48,6 +52,10 @@ except Exception as e:
 PY
     fi
   fi
-} >"$out" 2>&1
+} >"$tmp" 2>&1
 rm -f "$body"
-cat "$out"
+if [ -n "$out" ]; then
+  mkdir -p "$(dirname "$out")" 2>/dev/null || true
+  cp "$tmp" "$out" 2>/dev/null || true
+fi
+cat "$tmp"

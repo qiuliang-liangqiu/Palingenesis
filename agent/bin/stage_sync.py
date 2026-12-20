@@ -32,20 +32,26 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STAGE = os.path.join(ROOT, "dist", "agent-image", "stage")
-SUBS = ("bin", "extensions", "framework", "agents")
+SUBS = ("bin", "extensions", "framework", "agents", "prompts", "worker-extensions")
+SKIP_REL_FILES = {"bin/pi", "bin/pi.cmd", "bin/pi-launcher.js"}
+SKIP_REL_PREFIXES = ("extensions/team-pool/",)
 # Image-only files live in dist/agent-image/extra/ and are copied into the stage by
 # make_bundle.py; they have no source-tree counterpart, so drift must be checked here.
 EXTRA = os.path.join(ROOT, "dist", "agent-image", "extra")
 EXTRA_SKIP = {"README-IMAGE.md", "submissions.jsonl"}
 # Root-level files that make_bundle copies into the stage (docs drift is silent otherwise)
-ROOT_FILES = ("AGENTS.md", "PLAYBOOK.md", "RUNBOOK.md", "settings.json", "models.json")
+ROOT_FILES = ("AGENTS.md", "PLAYBOOK.md", "RUNBOOK.md", "settings.json", "models.json",
+              "VERSION", "keybindings.json")
 SKIP_DIRS = {"__pycache__", "node_modules", ".git", "teams", "sessions", "logs", "runs"}
 EXTS = (".py", ".ts", ".js", ".sh", ".md", ".json")
 
 
-def norm(path: str) -> bytes:
+def norm(path: str, image_paths: bool = False) -> bytes:
     with open(path, "rb") as fh:
-        return fh.read().replace(b"\r\n", b"\n")
+        data = fh.read().replace(b"\r\n", b"\n")
+    if image_paths:
+        data = data.replace(b"/opt/pi/", b"/opt/agent/").replace(b"/opt/pi", b"/opt/agent")
+    return data
 
 
 def walk(sub: str):
@@ -58,7 +64,10 @@ def walk(sub: str):
             if not f.endswith(EXTS):
                 continue
             p = os.path.join(dp, f)
-            yield os.path.relpath(p, ROOT), p
+            rel = os.path.relpath(p, ROOT).replace(os.sep, "/")
+            if rel in SKIP_REL_FILES or rel.startswith(SKIP_REL_PREFIXES):
+                continue
+            yield rel, p
 
 
 def main() -> int:
@@ -87,7 +96,7 @@ def main() -> int:
             continue
         if not os.path.exists(q):
             missing.append(rel)
-        elif norm(p) != norm(q):
+        elif norm(p, image_paths=rel.endswith(".md")) != norm(q):
             drift.append(rel)
 
     # stage-only extras: compare extra/<rel> with stage/<rel>

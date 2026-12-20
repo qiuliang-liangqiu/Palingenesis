@@ -18,6 +18,25 @@ import sys
 POC_ROOT = "/opt/nuclei-templates"
 
 
+def _default_db():
+    env = os.environ.get("CVE_DB")
+    if env:
+        return env
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+    candidates = [
+        os.path.join(root, "knowledge", "cve.db"),
+        "/opt/agent/knowledge/cve.db",
+        "knowledge/cve.db",
+    ]
+    for p in candidates:
+        if os.path.exists(p):
+            return p
+    return candidates[0]
+
+
+DEFAULT_DB = _default_db()
+
+
 def load_map(path):
     try:
         return json.load(open(path, encoding="utf-8"))
@@ -276,14 +295,14 @@ def main():
     q = sub.add_parser("query")
     n = sub.add_parser("build-nvd")
     n.add_argument("--feeds", default="vendor/nvd")
-    n.add_argument("--db", default="knowledge/cve.db")
+    n.add_argument("--db", default=DEFAULT_DB)
     n.add_argument("--map", default="knowledge/nuclei-cve-map.json")
-    q.add_argument("--db", default="knowledge/cve.db")
+    q.add_argument("--db", default=DEFAULT_DB)
     q.add_argument("--q", required=True)
     q.add_argument("--limit", type=int, default=6)
     q.add_argument("--json", action="store_true")
     sc = sub.add_parser("scan")
-    sc.add_argument("--db", default="knowledge/cve.db")
+    sc.add_argument("--db", default=DEFAULT_DB)
     sc.add_argument("--q", required=True)
     sc.add_argument("--url", required=True)
     sc.add_argument("--limit", type=int, default=3)

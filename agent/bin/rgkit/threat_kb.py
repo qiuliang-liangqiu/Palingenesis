@@ -12,7 +12,8 @@ import re
 import sqlite3
 import sys
 
-DB = os.environ.get("THREAT_KB", "/opt/agent/knowledge/threat-kb.db")
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+DB = os.environ.get("THREAT_KB", os.path.join(ROOT, "knowledge", "threat-kb.db"))
 
 
 def match_query(q):
