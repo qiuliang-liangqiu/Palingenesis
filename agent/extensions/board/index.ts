@@ -219,6 +219,46 @@ function workerName(value?: string): string {
 	return (value?.trim() || process.env.TEAM_WORKER_JOB?.trim() || process.env.TEAM_WORKER_ROLE?.trim() || "main");
 }
 
+function defaultBoardStatus(): string {
+	return OBSERVER_ENABLED ? "board + observer" : "board";
+}
+
+/**
+ * Surface board diagnostics in the footer instead of appending an error toast/chat
+ * line that can cover the input box while the agent is working.
+ */
+function boardStatus(ctx: ExtensionContext, message: string, ttlMs = 8000): void {
+	if (!ctx.hasUI) return;
+	try {
+		ctx.ui.setStatus("board", clip(`board: ${message}`, 140));
+		const timer = setTimeout(() => {
+			try {
+				ctx.ui.setStatus("board", defaultBoardStatus());
+			} catch {
+				/* session may have been disposed */
+			}
+		}, ttlMs);
+		timer.unref?.();
+	} catch {
+		/* UI status is best-effort; never fail a tool for display */
+	}
+}
+
+function clipTitle(value: string | undefined): string | undefined {
+	if (value === undefined) return undefined;
+	const trimmed = value.trim();
+	if (trimmed.length <= 200) return trimmed;
+	return `${trimmed.slice(0, 199)}…`;
+}
+
+function boardToolError(prefix: string, error: unknown) {
+	const message = boardErrorText(error).replace(/^board:\s*/i, "");
+	const expected = /^(memory cap reached|title too long|summary too long|evidence too long|duplicate memory|summary\/content is required)/i.test(message);
+	// Expected validation rejections are normal board guidance, not runtime errors:
+	// keeping isError=false avoids the red error tool card in the TUI.
+	return toolResult(`${prefix}: ${message}`, {}, !expected);
+}
+
 function startHeartbeat(ctx: ExtensionContext): void {
 	if (HEARTBEAT_S <= 0 || heartbeatTimer) return;
 	const tick = async () => {
@@ -433,7 +473,8 @@ function applyObserverAction(ctx: ExtensionContext, action: ObserverAction): str
 			if (item.action === "update" && item.entry_id) {
 				const args = ["memory", "update", item.entry_id];
 				if (item.kind) args.push("--kind", item.kind);
-				if (item.title) args.push(`--title=${item.title}`);
+				const title = clipTitle(item.title);
+				if (title) args.push(`--title=${title}`);
 				if (item.summary ?? item.content) args.push(`--summary=${item.summary ?? item.content}`);
 				if (item.evidence !== undefined) args.push(`--evidence=${item.evidence}`);
 				if (item.refs) args.push(...refsArgs(item.refs));
@@ -445,7 +486,8 @@ function applyObserverAction(ctx: ExtensionContext, action: ObserverAction): str
 			}
 			if (item.action === "add" && (item.summary ?? item.content) && item.kind) {
 				const args = ["memory", "add", "--kind", item.kind, `--summary=${item.summary ?? item.content}`, "--upsert"];
-				if (item.title) args.push(`--title=${item.title}`);
+				const title = clipTitle(item.title);
+				if (title) args.push(`--title=${title}`);
 				if (item.evidence) args.push(`--evidence=${item.evidence}`);
 				if (item.refs) args.push(...refsArgs(item.refs));
 				if (item.supports) args.push("--supports", ...item.supports);
@@ -505,7 +547,7 @@ async function runObserverReview(pi: ExtensionAPI, ctx: ExtensionContext, force 
 	if (!model) {
 		if (!observerWarned) {
 			observerWarned = true;
-			if (ctx.hasUI) ctx.ui.notify("board observer: no model available", "warning");
+			boardStatus(ctx, "observer: no model available");
 		}
 		return;
 	}
@@ -563,7 +605,7 @@ async function runObserverReview(pi: ExtensionAPI, ctx: ExtensionContext, force 
 			.join("\n");
 		const action = parseObserverJson(text);
 		if (!action) {
-			if (ctx.hasUI) ctx.ui.notify("board observer: response was not valid JSON; skipped", "warning");
+			boardStatus(ctx, "observer: response was not valid JSON; skipped");
 			return;
 		}
 		const applied = applyObserverAction(ctx, action);
@@ -571,7 +613,7 @@ async function runObserverReview(pi: ExtensionAPI, ctx: ExtensionContext, force 
 		if (!ctx.hasUI) console.error(`[board-observer] applied=${applied.length} reminder=${Boolean(action.reminder)}`);
 		if (applied.length > 0) {
 			recentToolLogs.length = 0;
-			if (ctx.hasUI) ctx.ui.notify(`board observer: ${applied.join("; ")}`, "info");
+			boardStatus(ctx, `observer: ${applied.join("; ")}`);
 		}
 		const reminder = (action.reminder ?? "").trim();
 		if (reminder) {
@@ -585,7 +627,7 @@ async function runObserverReview(pi: ExtensionAPI, ctx: ExtensionContext, force 
 			);
 		}
 	} catch (error) {
-		if (ctx.hasUI) ctx.ui.notify(`board observer failed: ${clip(boardErrorText(error), 240)}`, "warning");
+		boardStatus(ctx, `observer failed: ${boardErrorText(error)}`);
 	} finally {
 		if (reasonClaimed) {
 			try {
@@ -763,7 +805,7 @@ export default function (pi: ExtensionAPI) {
 		description: "Run the board observer now",
 		handler: async (_args, ctx) => {
 			if (!OBSERVER_ENABLED) {
-				ctx.ui.notify("board observer is disabled (PI_BOARD_OBSERVER=0)", "warning");
+				boardStatus(ctx, "observer is disabled (PI_BOARD_OBSERVER=0)");
 				return;
 			}
 			await runObserverReview(pi, ctx, true);
@@ -777,7 +819,7 @@ export default function (pi: ExtensionAPI) {
 				const summary = runBoard(ctx, ["summary"]);
 				if (ctx.hasUI) ctx.ui.notify(summary, "info");
 			} catch (error) {
-				if (ctx.hasUI) ctx.ui.notify(`board: ${clip(boardErrorText(error), 240)}`, "error");
+				boardStatus(ctx, boardErrorText(error));
 			}
 		},
 	});
@@ -938,13 +980,14 @@ export default function (pi: ExtensionAPI) {
 		}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			try {
-				if (!params.summary && !params.content) return toolResult("memory_add failed: summary/content is required", {}, true);
+				if (!params.summary && !params.content) return toolResult("memory_add rejected: summary/content is required", {}, false);
 				const directKind = params.kind === "note" || params.kind === "hint" || params.kind === "constraint";
 				const mode = (params.mode ?? (directKind ? "direct" : "candidate")).toLowerCase();
 				if (mode === "candidate") {
 					const cargs = ["candidate", "add", "--kind", "memory", "--mkind", params.kind,
 						`--summary=${params.summary ?? params.content}`, "--worker", workerName()];
-					if (params.title) cargs.push(`--title=${params.title}`);
+					const title = clipTitle(params.title);
+					if (title) cargs.push(`--title=${title}`);
 					if (params.evidence) cargs.push(`--evidence=${params.evidence}`);
 					if (params.refs) cargs.push(...refsArgs(params.refs));
 					if (params.supports) cargs.push("--supports", ...params.supports);
@@ -953,14 +996,15 @@ export default function (pi: ExtensionAPI) {
 				}
 				const args = ["memory", "add", "--kind", params.kind, `--summary=${params.summary ?? params.content}`];
 				if (params.upsert) args.push("--upsert");
-				if (params.title) args.push(`--title=${params.title}`);
+				const title = clipTitle(params.title);
+				if (title) args.push(`--title=${title}`);
 				if (params.evidence) args.push(`--evidence=${params.evidence}`);
 				if (params.refs) args.push(...refsArgs(params.refs));
 				if (params.supports) args.push("--supports", ...params.supports);
 				args.push("--source", params.source || "agent");
 				return toolResult(runBoard(ctx, args));
 			} catch (error) {
-				return toolResult(`memory_add failed: ${boardErrorText(error)}`, {}, true);
+				return boardToolError("memory_add rejected", error);
 			}
 		},
 	});
@@ -985,7 +1029,10 @@ export default function (pi: ExtensionAPI) {
 			try {
 				const args = ["memory", "update", params.entry_id];
 				if (params.kind) args.push("--kind", params.kind);
-				if (params.title !== undefined) args.push(`--title=${params.title}`);
+				if (params.title !== undefined) {
+					const title = clipTitle(params.title);
+					if (title !== undefined) args.push(`--title=${title}`);
+				}
 				if (params.summary !== undefined || params.content !== undefined) args.push(`--summary=${params.summary ?? params.content}`);
 				if (params.evidence !== undefined) args.push(`--evidence=${params.evidence}`);
 				if (params.refs) args.push(...refsArgs(params.refs));
@@ -993,7 +1040,7 @@ export default function (pi: ExtensionAPI) {
 				if (params.source) args.push("--source", params.source);
 				return toolResult(runBoard(ctx, args));
 			} catch (error) {
-				return toolResult(`memory_update failed: ${boardErrorText(error)}`, {}, true);
+				return boardToolError("memory_update rejected", error);
 			}
 		},
 	});
