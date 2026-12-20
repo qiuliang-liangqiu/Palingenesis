@@ -184,7 +184,8 @@ def max_total():
     boxes, _ = platform_capacity()
     return max(boxes, 1) * MAX_PER_BOX
 DEFAULT_JOB_TIMEOUT = float(os.environ.get("TEAM_JOB_TIMEOUT", "300"))
-ROLE_TIMEOUT = {"lead": float(os.environ.get("TEAM_LEAD_TIMEOUT", "900"))}
+ROLE_TIMEOUT = {"lead": float(os.environ.get("TEAM_LEAD_TIMEOUT", "900")),
+                "veteran": float(os.environ.get("TEAM_VETERAN_TIMEOUT", "1200"))}
 PULSE_MAX = int(os.environ.get("TEAM_PULSE_MAX", "12"))
 MAX_TOTAL_CAP = int(os.environ.get("TEAM_MAX_TOTAL_CAP", "24"))
 ORPHAN_KILL_S = float(os.environ.get("TEAM_ORPHAN_KILL_S", "300"))
@@ -193,6 +194,11 @@ BACKFILL_MAX_AGE = float(os.environ.get("TEAM_BACKFILL_MAX_AGE", "21600"))
 AUTO_RECON = os.environ.get("TEAM_AUTO_RECON", "1") != "0"
 RECON_WINDOW_S = float(os.environ.get("TEAM_RECON_WINDOW_S", "1800"))
 AUTO_RECON_PER_BOX = int(os.environ.get("TEAM_AUTO_RECON_PER_BOX", "2"))
+AUTO_VERIFY = os.environ.get("TEAM_AUTO_VERIFY", "1") != "0"
+AUTO_VERIFY_PER_BOX = int(os.environ.get("TEAM_AUTO_VERIFY_PER_BOX", "2"))
+AUTO_VETERAN = os.environ.get("TEAM_AUTO_VETERAN", "1") != "0"
+VETERAN_AFTER_S = float(os.environ.get("TEAM_VETERAN_AFTER_S", "1200"))
+VETERAN_TIMEOUT_S = float(os.environ.get("TEAM_VETERAN_TIMEOUT", "1200"))
 CANDIDATE_MAX_AGE = float(os.environ.get("TEAM_CANDIDATE_MAX_AGE", "21600"))
 STALL_CLOSE_S = float(os.environ.get("TEAM_STALL_CLOSE_S", os.environ.get("TBENCH_STALL_CLOSE_S", "900")))
 SOLVED_HOLD_S = float(os.environ.get("TEAM_SOLVED_HOLD_S", "600"))
@@ -208,7 +214,7 @@ TIER_HARD = {
     "intel": 45 * 60,
 }
 
-AGENTS = ("lead", "recon", "exploit", "verifier")
+AGENTS = ("lead", "recon", "exploit", "verifier", "veteran")
 # 每个角色的工具集：lead 只做管理（派活/读黑板/汇总），不给 edit，避免它自己改产物。
 TOOLS_BY_AGENT = {
     # lead 只做管理；planner/findings 是管理工具，web 不给 lead。
@@ -218,6 +224,8 @@ TOOLS_BY_AGENT = {
     "exploit": "read,bash,write,edit,web_request,web_extract,web_browser,web_matrix,oracle_combo,relay_plan,relay_verify,kb_search,kb_get,kb_stats,cred_list,cred_http,cred_ssh,experience_search,board_summary,idea_list,idea_search,idea_claim,idea_heartbeat,idea_release,idea_conclude,finding_add,finding_list,finding_show,finding_verify,finding_false_positive",
     "verifier": "read,bash,write,web_request,web_extract,kb_search,kb_get,experience_search,board_summary,idea_list,idea_search,idea_conclude,finding_list,finding_show,finding_verify,finding_handoff",
 }
+# Veteran = long-running specialist: same tools as exploit (read/write/bash/web/oracle/cred/memory).
+TOOLS_BY_AGENT["veteran"] = TOOLS_BY_AGENT["exploit"]
 def _lead_prompt() -> str:
     """队长的系统提示以 agents/lead.md 为唯一来源；读不到时用兜底文本。"""
     try:
@@ -257,6 +265,15 @@ ROLE = {
         "trigger in a fresh shell, check the candidate against the real response, "
         "and write <box>/verified.md with exact commands and output. Never call "
         "platform APIs, submit flags, or close boxes."
+    ),
+    "veteran": (
+        "You are the VETERAN specialist for one hard/multi-flag box. You may run "
+        "longer (20-30 min) and drive a multi-step chain. Read <box>/handoff.md, "
+        "facts.md, tried.md, dance.jsonl and notes.md first; do NOT repeat blocked "
+        "method classes. Prefer one new method class / attack chain, verify each "
+        "stage, keep evidence in the box files, and end with a concise DANCE HANDOFF "
+        "or DANCE FIND/DEAD_END block. Never call platform APIs, submit flags, or "
+        "close boxes."
     ),
 }
 WORKER_RULES = """
@@ -979,6 +996,138 @@ def _maybe_auto_recon(j: dict, dances: list[dict] | None = None) -> None:
             pass
 
 
+def _maybe_auto_verify(j: dict, dances: list[dict] | None = None) -> None:
+    """Hive Nurse: exact DANCE NEED_VERIFY spawns one capped independent verifier."""
+    if not AUTO_VERIFY or triage_active():
+        return
+    if str(j.get("agent") or "") == "verifier":
+        return
+    if j.get("status") not in ("done", "error", "orphaned"):
+        return
+    stamp = float(j.get("ended") or j.get("created") or 0)
+    if _now() - stamp > RECON_WINDOW_S:
+        return
+    if dances is None:
+        dances = _record_job_dances(j)
+    need = [d for d in (dances or [])
+            if str(d.get("kind") or "").upper() == "NEED_VERIFY"
+            and str(d.get("text") or "").strip()]
+    if not need:
+        return
+    code = str(j.get("code") or "")
+    jid = str(j.get("id") or "")
+    if not code or not jid:
+        return
+    tdir = TEAMS / code
+    if any((tdir / n).exists() for n in ("closed", "reaped.json", ".hold")):
+        return
+    marker = tdir / f"verify-{jid}.done"
+    if marker.exists():
+        return
+    cutoff = _now() - RECON_WINDOW_S
+    recent = 0
+    try:
+        for pth in tdir.glob("verify-*.done"):
+            try:
+                if pth.stat().st_mtime >= cutoff:
+                    recent += 1
+            except OSError:
+                continue
+    except OSError:
+        pass
+    if AUTO_VERIFY_PER_BOX >= 0 and recent >= AUTO_VERIFY_PER_BOX:
+        return
+    addr = _current_target_addr(tdir)
+    if not addr:
+        return
+    try:
+        d = load_jobs()
+        running = [x for x in d.get("jobs", {}).values()
+                   if x.get("status") in ("running", "queued")]
+        mt = max_total()
+        if mt and len(running) >= mt:
+            return
+        if MAX_PER_BOX and len([x for x in running if x.get("code") == code]) >= MAX_PER_BOX:
+            return
+        if any(x.get("code") == code and x.get("agent") == "verifier"
+               and x.get("status") in ("running", "queued") for x in running):
+            try:
+                marker.write_text("already-running", encoding="utf-8")
+            except OSError:
+                pass
+            return
+    except Exception:
+        return
+    request = str(need[0].get("text") or "").strip()[:400]
+    task = (
+        f"Box {code} at {addr}. DANCE NEED_VERIFY from {j.get('agent') or 'worker'} {jid}: {request}. "
+        f"Independently re-run the claimed trigger/second path; read {tdir}/result-{jid}.md, "
+        f"{tdir}/dance.jsonl and {tdir}/notes.md; write verified.md with exact evidence; "
+        "do NOT submit. End with RESULT/VERDICT/CONFIDENCE and optional DANCE HANDOFF."
+    )
+    try:
+        rc = int(dispatch(code, "verifier", task))
+    except SystemExit:
+        rc = 1
+    except Exception:
+        rc = 1
+    if rc == 0:
+        try:
+            marker.write_text(str(_now()), encoding="utf-8")
+        except OSError:
+            pass
+
+
+def _maybe_auto_veteran(code: str) -> None:
+    """Phase 1: one automatic 20-30min Veteran per box opening after the ladder."""
+    if not AUTO_VETERAN or triage_active():
+        return
+    code = _valid_code(code)
+    tdir = TEAMS / code
+    if any((tdir / n).exists() for n in ("closed", "reaped.json", ".hold")):
+        return
+    opened = _read_float(tdir / "opened_at", 0.0)
+    if not opened or _now() - opened < VETERAN_AFTER_S:
+        return
+    marker = tdir / f"veteran-auto-{int(opened)}.done"
+    if marker.exists():
+        return
+    addr = _current_target_addr(tdir)
+    if not addr:
+        return
+    try:
+        d = load_jobs()
+        running = [x for x in d.get("jobs", {}).values()
+                   if x.get("status") in ("running", "queued")]
+        if any(x.get("code") == code and x.get("agent") == "veteran"
+               and x.get("status") in ("running", "queued") for x in running):
+            return
+        mt = max_total()
+        if mt and len(running) >= mt:
+            return
+        if MAX_PER_BOX and len([x for x in running if x.get("code") == code]) >= MAX_PER_BOX:
+            return
+    except Exception:
+        return
+    task = (
+        f"Box {code} at {addr}. VETERAN/SPECIALIST takeover after ~20-30 min; "
+        f"read {tdir}/handoff.md, facts.md, tried.md, dance.jsonl and notes.md. "
+        "Focus on remaining flags and a genuinely NEW method class (do not repeat blocked/weak_secret/credential sweeps). "
+        "Use bounded scripts/limited_run; update tried/facts/candidates; end with DANCE HANDOFF/FIND/DEAD_END; never submit."
+    )
+    try:
+        rc = int(dispatch(code, "veteran", task, timeout=VETERAN_TIMEOUT_S))
+    except SystemExit:
+        rc = 1
+    except Exception:
+        rc = 1
+    if rc == 0:
+        try:
+            marker.write_text(str(_now()), encoding="utf-8")
+        except OSError:
+            pass
+
+
 def _worker_context(tdir: Path, code: str) -> str:
     """Challenge metadata + current board + notes, for the worker prompt."""
     parts: list[str] = []
@@ -1017,7 +1166,7 @@ def _worker_context(tdir: Path, code: str) -> str:
                 parts.append("## Credential refs (broker-managed, values masked)" + chr(10) + proc.stdout.strip()[:2000])
         except Exception:
             pass
-    for name in ("notes.md", "triage.txt", "lead-plan.md"):
+    for name in ("notes.md", "triage.txt", "lead-plan.md", "handoff.md", "tried.md"):
         path = tdir / name
         if path.exists():
             try:
@@ -1915,6 +2064,15 @@ def poll(wait: float = 0) -> int:
                                             for n in (f"worker-{j.get('id')}.md", f"result-{j.get('id')}.md")):
                         recs = _record_job_dances(j)
                         _maybe_auto_recon(j, recs)
+                        _maybe_auto_verify(j, recs)
+            # Phase 1 ladder: check open boxes for one automatic Veteran per opening.
+            if not triage_active():
+                for tdir in sorted(TEAMS.iterdir()):
+                    if not tdir.is_dir() or not (tdir / "opened_at").exists():
+                        continue
+                    if (tdir / "closed").exists() or (tdir / "reaped.json").exists():
+                        continue
+                    _maybe_auto_veteran(tdir.name)
         except Exception as exc:  # noqa: BLE001
             print(f"[team] poll/recover: {exc}", file=sys.stderr)
 
@@ -3684,6 +3842,11 @@ def main() -> int:
     q.add_argument("code")
     q.add_argument("--n", type=int, default=0)
     q.add_argument("--dry", action="store_true")
+    v = sub.add_parser("veteran", help="dispatch a 20-30min Veteran/Specialist on a hard/multi-flag box")
+    v.add_argument("code")
+    v.add_argument("task", nargs="?", default="")
+    v.add_argument("--minutes", type=float, default=20)
+    v.add_argument("--force", action="store_true")
     sub.add_parser("errors")
     cand = sub.add_parser("candidates", help="worker flag candidates + submit-guard verdict")
     cand.add_argument("--limit", type=int, default=40)
@@ -3773,6 +3936,16 @@ def main() -> int:
         return cost(x.target)
     if x.cmd == "pulse":
         return pulse(x.code, x.n, x.dry)
+    if x.cmd == "veteran":
+        code = _valid_code(x.code)
+        tdir = TEAMS / code
+        addr = _current_target_addr(tdir) or "(current target)"
+        task = x.task.strip() or (
+            f"Box {code} at {addr}. VETERAN/SPECIALIST takeover: read {tdir}/handoff.md, "
+            f"facts.md, tried.md, dance.jsonl and notes.md; focus on remaining flags and a "
+            "genuinely NEW method class; use bounded scripts/limited_run; end with DANCE HANDOFF/FIND/DEAD_END; never submit."
+        )
+        return dispatch(code, "veteran", task, timeout=max(60.0, float(x.minutes) * 60.0), force=x.force)
     if x.cmd == "errors":
         return error_report()
     if x.cmd == "candidates":

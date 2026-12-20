@@ -74,6 +74,11 @@ A document says NEED_RECON and DANCE FIND inside prose? not at line start
     nr = hive.need_recon_in_files("t1", 0)
     check("result DANCE NEED_RECON found", len(nr) == 1 and nr[0]["text"] == "/manager/html", str(nr))
 
+    # 4b. HANDOFF persistence for segmented veteran shifts
+    hive.record_dances("t1", "veteran", "t1-vet-1", "DANCE HANDOFF next: enumerate /admin after session token\n")
+    htxt = (box / "handoff.md").read_text(encoding="utf-8") if (box / "handoff.md").exists() else ""
+    check("HANDOFF persisted to handoff.md", "next: enumerate /admin" in htxt, htxt)
+
     # 5. digest only shows open boxes
     (box / "closed").write_text("1", encoding="utf-8")
     check("digest excludes closed box", hive.digest() == "", hive.digest())
@@ -131,6 +136,37 @@ A document says NEED_RECON and DANCE FIND inside prose? not at line start
     # exact result-file scan for clock highlight
     (p2 / "result-t2-6.md").write_text("DANCE NEED_RECON /heapdump\n", encoding="utf-8")
     check("team_pool _recon_code sees DANCE result", team_pool._recon_code() == "t2", str(team_pool._recon_code()))
+
+    # 7. Nurse: exact NEED_VERIFY auto-spawns verifier with marker after dispatch
+    p3 = td / "teams" / "t3"
+    p3.mkdir(parents=True, exist_ok=True)
+    (p3 / "opened_at").write_text(str(time.time()), encoding="utf-8")
+    (p3 / "CURRENT-TARGET.txt").write_text('container_addr: ["203.0.113.3:80"]\n', encoding="utf-8")
+    team_pool.AUTO_VERIFY = True
+    team_pool.AUTO_VERIFY_PER_BOX = 2
+    n_before = len(calls)
+    vjob = {"id": "t3-exploit-1", "code": "t3", "agent": "exploit", "status": "done",
+            "text": "DANCE NEED_VERIFY /admin/flag via session token", "ended": time.time()}
+    team_pool._maybe_auto_verify(vjob)
+    check("NEED_VERIFY spawns one verifier", len(calls) == n_before + 1 and calls[-1][0] == "t3" and calls[-1][1] == "verifier", str(calls[-2:]))
+    check("verifier task carries request+addr", "/admin/flag" in calls[-1][2] and "203.0.113.3:80" in calls[-1][2], calls[-1][2])
+    check("verifier marker written", (p3 / "verify-t3-exploit-1.done").exists())
+
+    # 8. Veteran: one automatic 20-30min specialist after ladder, once per opening
+    p4 = td / "teams" / "t4"
+    p4.mkdir(parents=True, exist_ok=True)
+    (p4 / "opened_at").write_text(str(time.time() - 1500), encoding="utf-8")
+    (p4 / "CURRENT-TARGET.txt").write_text('container_addr: ["203.0.113.4:80"]\n', encoding="utf-8")
+    team_pool.AUTO_VETERAN = True
+    team_pool.VETERAN_AFTER_S = 1200
+    team_pool.VETERAN_TIMEOUT_S = 1200
+    n_v = len(calls)
+    team_pool._maybe_auto_veteran("t4")
+    check("aged box gets one veteran", len(calls) == n_v + 1 and calls[-1][1] == "veteran" and calls[-1][0] == "t4", str(calls[-1:]))
+    n_v2 = len(calls)
+    team_pool._maybe_auto_veteran("t4")
+    check("veteran auto not repeated for same opening", len(calls) == n_v2, str(calls[-2:]))
+    check("veteran handoff prompt mentioned", "handoff.md" in calls[-1][2] and "NEW method class" in calls[-1][2], calls[-1][2])
 
     print(f"{ok}/{total} hive cases behaving")
     return 0

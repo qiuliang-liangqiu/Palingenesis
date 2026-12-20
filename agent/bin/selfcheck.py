@@ -124,7 +124,7 @@ def check_suites(fast=False):
               ("rgkit/solvers_selftest.py", "15/15"),
               ("rgkit/ext_selftest.py", "7/7"),
               ("rgkit/cleanroom_selftest.py", "9/9"),
-              ("rgkit/hive_selftest.py", "20/20")]
+              ("rgkit/hive_selftest.py", "27/27")]
     if fast or free_mb() < 1200:
         why = "--fast" if fast else "only %dMB free" % free_mb()
         add("tests", "%d suites" % len(suites), True, "skipped (%s)" % why, warn=True)

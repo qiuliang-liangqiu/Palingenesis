@@ -199,6 +199,13 @@ def record_dances(code: str, agent: str = "", job_id: str = "", text: str = "", 
             entry["last_text"] = sanitize(d["text"], 200)
         if write_tried and d["kind"] in ("FIND", "DEAD_END", "NEED_RECON", "NEED_VERIFY", "INTEL"):
             tried_lines.append("- %s %s" % (time.strftime("%H:%M"), sanitize(d["raw"], 400)))
+        if d["kind"] == "HANDOFF" and str(d.get("text") or "").strip():
+            try:
+                with (tdir / "handoff.md").open("a", encoding="utf-8") as hf:
+                    hf.write("\n## %s HANDOFF %s\n%s\n" % (
+                        time.strftime("%H:%M"), job_id or agent or "", sanitize(d.get("text") or "", 1200)))
+            except OSError:
+                pass
     try:
         with (tdir / "dance.jsonl").open("a", encoding="utf-8") as fh:
             for r in box_records:
