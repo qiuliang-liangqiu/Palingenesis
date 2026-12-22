@@ -1,0 +1,29 @@
+{
+ "updated_at": "2026-12-18T10:20:00Z",
+ "sources": {
+  "nvd_downloaded_at": "2026-12-18T09:57:00Z",
+  "nvd_recent_timestamp": "2026-12-18T01:00:01Z",
+  "nvd_modified_timestamp": "2026-12-18T01:00:05Z",
+  "nvd_2026_full_timestamp": "2026-12-18T03:00:06Z",
+  "nvd_latest_published_seen": "2026-12-18T07:17:50Z",
+  "nvd_recent_count": 5478,
+  "nvd_modified_count": 9770,
+  "nvd_rows_total": 402468,
+  "nvd_added": 4966,
+  "nvd_updated": 4820,
+  "osv_downloaded_at": "2026-12-18T10:14:00Z",
+  "osv_latest_published": "2026-12-17T23:22:08Z",
+  "osv_rows_total": 75544,
+  "osv_ecosystems": [
+   "Go",
+   "NuGet",
+   "RubyGems",
+   "Maven",
+   "Packagist",
+   "Alpine",
+   "PyPI",
+   "crates.io"
+  ]
+ },
+ "notes": "cve.db merged NVD recent+modified+2026 full into existing enriched DB; OSV refreshed 8 ecosystems; threat-kb rebuilt"
+}

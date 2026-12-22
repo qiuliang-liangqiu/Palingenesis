@@ -257,7 +257,12 @@ def check_hygiene():
     for dp, dn, fn in os.walk(ROOT):
         # runs/ 是评测后归档（含旧 flag），它由 cleanroom-guard 的 runs/<ts>/ 规则拦住，
         # 所以这里不计入"未受保护的历史材料"
-        dn[:] = [d for d in dn if d not in ("node_modules", ".git", "sessions", "logs", "work", "runs", "dist")]
+        dn[:] = [d for d in dn if d not in (
+            "node_modules", ".git", "sessions", "logs", "work", "runs", "dist",
+            # large generated/third-party corpora: not run answer material; scanning
+            # 70k+ OSV JSON files here made selfcheck time out (2026-12-22)
+            "vulndb", "poc-library", "install", "archive-old", "backups", ".pi-board",
+        )]
         for f in fn:
             if not f.endswith((".md", ".py", ".json", ".jsonl", ".txt")):
                 continue

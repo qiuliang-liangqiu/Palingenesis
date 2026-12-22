@@ -1,6 +1,6 @@
 # Palingenesis
 
-> v2.0.0（见 `agent/VERSION`）。跑在 [pi](https://pi.dev) 上的 CTF / 靶场智能体工作台。
+> v2.1.0（见 `agent/VERSION`）。跑在 [pi](https://pi.dev) 上的 CTF / 靶场智能体工作台，采用 **Hive-SWARM 蜂群生态模式**。
 
 这套东西想解决的问题很具体：让 agent 在有限时间里少犯错。不是靠更长的提示词，而是把止损纪律、协作方式和情报查询写成可执行的代码与脚本。
 
@@ -11,6 +11,13 @@
 - `eval/`：改完规则后的回归：行为镜像和 skill 路由用例。
 - `scripts/`：安装、体检、增量更新、工具安装、脱敏检查。
 - `reports/`：复盘模板和脱敏规则。
+
+2.1.0 相对 2.0.0 主要加了这些：
+
+- **Hive-SWARM 正式角色编号**：主控 `HSW-000 Hive Queen / 蜂后`，核心 Worker `HSW-101`–`HSW-109`（Pathfinder / Breacher / Sentinel / Elder / Captain / Drone / Outrider / Strategist / Auditor），调度 key（`recon` / `exploit` / `verifier` / `veteran` / `lead` / `worker` 等）保持兼容。
+- **Hive-SWARM 生态协同**：DANCE 信号、Pheromone 负反馈、跨箱 Commons（`dancefloor.jsonl`）、同族 Playbook（`family-playbooks.json`）、自动补员与 Handoff/BOOT 记忆延续。
+- **架构隔离与编排增强**：新增 SQLite WAL 编排器（`bin/orchestrator.py`）、可选 Egress 代理（`bin/egress_proxy.py`）、沙箱能力探针（`bin/sandbox_probe.py`）、有界 HTTP 客户端（`bin/egress.py`）、Triage 脚本（`bin/rgkit/triage.py`）与更多离线求解器。
+- **离线知识补强**：CVE 索引、Triage/Doctrine 文档、威胁情报与离线求解辅助脚本（大体积 `.db` 仍不进仓库，由 bootstrap 重建）。
 
 2.0.0 相对上一版主要加了这些：
 
@@ -66,6 +73,21 @@ export TSEC_TOKEN=<platform-token>
 ```
 
 重启 pi 或 `/reload` 生效。更新用 `bash scripts/update.sh --dry-run` 先看计划，再 `bash scripts/update.sh`（Windows 用 `powershell -ExecutionPolicy Bypass -File scripts\update.ps1`）；两者都会先拉最新 `main`，自己改过的文件可以用 `--keep-local` / `-KeepLocal` 保留。
+
+## Hive-SWARM 正式角色编号
+
+| 正式编号 | 代号 / 中文 | 调度 key | 角色定位 |
+|---|---|---|---|
+| `HSW-000` | Hive Queen / 蜂后 | 主控 Commander | 平台控制、调度、提交与治理 |
+| `HSW-101` | Pathfinder / 探路者 | `recon` | 目标指纹与事实收集 |
+| `HSW-102` | Breacher / 破障者 | `exploit` | 假设验证与漏洞利用 |
+| `HSW-103` | Sentinel / 哨兵 | `verifier` | 独立复核 Flag 候选与反诱饵 |
+| `HSW-104` | Elder / 老兵 | `veteran` | Hard / 多 Flag 箱的长时专家 |
+| `HSW-105` | Captain / 箱长 | `lead` | 单箱管理：调度、汇总，不直接攻击 |
+| `HSW-106` | Drone / 工蜂 | `worker` | 通用子代理 / 执行单元 |
+| `HSW-107` | Outrider / 斥候 | `scout` | 快速代码库侦察 |
+| `HSW-108` | Strategist / 谋士 | `planner` | 只读分析与计划 |
+| `HSW-109` | Auditor / 审计官 | `reviewer` | 代码质量与安全审查 |
 
 ## 为什么用 DeepSeek
 

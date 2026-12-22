@@ -18,7 +18,7 @@ powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 |---|---|
 | `AGENTS.md` | 用户级总规则（止损闸门、速率、triage、团队、注入防护） |
 | `VERSION` | 版本契约（semver）；`update-check` 拿它和仓库里的同名文件比对 |
-| `agents/*.md` | 子代理定义；`lead/recon/exploit/verifier` 自研（`lead` = 箱队长，只管理不做题），`planner/reviewer/scout/worker` 来自 pi 示例 |
+| `agents/*.md` | 子代理定义（Hive-SWARM 正式编号）：主控 `HSW-000 Hive Queen`；`recon=HSW-101 Pathfinder`、`exploit=HSW-102 Breacher`、`verifier=HSW-103 Sentinel`、`veteran=HSW-104 Elder`、`lead=HSW-105 Captain`、`worker=HSW-106 Drone`、`scout=HSW-107 Outrider`、`planner=HSW-108 Strategist`、`reviewer=HSW-109 Auditor`（调度 key 不变） |
 | `bin/*.py` `bin/triage.sh` | 团队调度、止损台账、triage 闸门、注入扫描、浅指纹 |
 | `extensions/*` | pi 自动加载（`~/.pi/agent/extensions/*/index.ts`） |
 | `extensions/update-check/` | 启动时异步检查仓库 `agent/VERSION`；`/wb-check`、`/wb-update` |
@@ -26,6 +26,12 @@ powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 | `knowledge/*.md` | 工作台说明 + 同步记录 |
 | `skills/*` | 技能包；来源见 `skills/PROVENANCE.md` |
 | `extensions/parked-ctfy/` | 未启用的 CTFY 工具草稿（不会被自动加载，因为不在 `index.ts` 路径） |
+
+## Hive-SWARM 角色约定
+
+- 内部调度始终使用 role key（`recon` / `exploit` / `verifier` / `veteran` / `lead` / `worker` / `scout` / `planner` / `reviewer`），`subagent` 按 `agents/<key>.md` 查找；
+- 展示与审计使用正式编号与代号（见上表，以及各角色文件 frontmatter 的 `formal_id` / `callsign` / `callsign_zh`）；
+- 生态信号统一通过 DANCE（`FIND` / `NEED_RECON` / `NEED_VERIFY` / `DEAD_END` / `INTEL` / `HANDOFF`）和 `bin/hive.py` 的 Pheromone 状态流转。
 
 ## 环境变量
 
