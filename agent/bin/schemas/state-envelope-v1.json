@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "palingenesis-envelope-v1",
+  "type": "object",
+  "required": [
+    "schema_version", "object_id", "object_type", "status", "created_at",
+    "run_id", "challenge_id", "boot_id", "source", "payload"
+  ],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "object_id": { "type": "string", "minLength": 1 },
+    "object_type": {
+      "enum": ["observation", "fact", "hypothesis", "step", "coverage", "evidence"]
+    },
+    "status": { "type": "string", "minLength": 1 },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "run_id": { "type": "string" },
+    "challenge_id": { "type": "string" },
+    "boot_id": { "type": "string" },
+    "source": {
+      "type": "object",
+      "required": ["actor", "kind"],
+      "properties": {
+        "actor": { "type": "string" },
+        "kind": { "type": "string" },
+        "job_id": { "type": "string" },
+        "tool": { "type": "string" }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "identity": { "type": "string" },
+        "target": { "type": "string" },
+        "path": { "type": "string" },
+        "condition": { "type": "string" },
+        "boot_id": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["relation", "target_id"],
+        "properties": {
+          "relation": { "type": "string" },
+          "target_id": { "type": "string" }
+        }
+      }
+    },
+    "evidence_refs": { "type": "array", "items": { "type": "string" } },
+    "payload": { "type": "object" },
+    "integrity": {
+      "type": "object",
+      "properties": {
+        "content_hash": { "type": "string" },
+        "parent_hash": { "type": "string" }
+      }
+    }
+  },
+  "additionalProperties": false
+}

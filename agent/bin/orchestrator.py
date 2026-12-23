@@ -194,7 +194,7 @@ def fact_append(payload: dict) -> dict:
         return {"ok": False, "error": "code and fact{} required"}
     now = float(fact.get("ts") or time.time())
     kind = str(fact.get("kind") or "primitive")
-    st = str(fact.get("status") or "confirmed")
+    st = str(fact.get("status") or "observed")
     conn = connect()
     try:
         with conn:

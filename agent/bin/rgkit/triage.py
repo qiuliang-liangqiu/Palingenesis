@@ -5,8 +5,8 @@ Absorbs: bin/triage.sh, run25a/work/scan*.py, the manual "curl + grep title +
 guess 5 paths" loop, and the A/B/C/D classification used in every run.
 
 Usage
-    python bin/rgkit.py triage --addr <target:port>
-    python bin/rgkit.py triage --addr <target:port> --wait 15   # retry while booting
+    python bin/rgkit.py triage --addr 10.0.0.1:80
+    python bin/rgkit.py triage --addr 10.0.0.1:80 --wait 15   # retry while booting
 
 Output: prints a card and writes <workdir>/triage/<id>.json + .md
 Category rules (deterministic, so triage does not depend on mood):
