@@ -288,15 +288,6 @@ Palingenesis/
 
 ---
 
-## Roadmap
-
-- **基础观测与影子治理（已完成）**：遥测事件链 + State/Coverage + Shadow Planner / Verifier / Commit / Scheduler；
-- **M0（已完成）**：镜像默认关闭所有新功能，legacy 路径回归验证；
-- **M1（进行中）**：在真实遥测轨迹上运行 Shadow 策略，按证据决定是否逐步启用 Commit Gate / Planner Feedback / Adaptive Scheduler；
-- 持续补充：更多离线求解器、更多 skill、更多脱敏后的评测用例。
-
----
-
 ## 安全与授权
 
 本项目只用于**你有明确授权的**靶场、比赛、CTF 或自建环境。
