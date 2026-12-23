@@ -43,7 +43,7 @@ Palingenesis 的答案是：**把纪律做成可执行代码，把协作做成�
 |---|---|
 | **规则层** | `agent/AGENTS.md` + `extensions/`：把止损、速率、时间盒、提交策略写成硬闸门 |
 | **协作层** | Hive-SWARM 蜂群：主控 / 队长 / 侦察 / 突破 / 验证 / 老兵 / 谋士 / 审计 |
-| **记忆与治理层** | DANCE pheromone、BOOT 记忆、handoff、board；Phase 0–2 的遥测 / State / Coverage / Shadow Planner / Verifier / Commit / Scheduler |
+| **记忆与治理层** | DANCE pheromone、BOOT 记忆、handoff、board；遥测 / State / Coverage / Shadow Planner / Verifier / Commit / Scheduler |
 | **知识与工具层** | 离线 CVE / 威胁情报 / PoC 库、28 个 skill、工具自检与安装、离线求解器、平台 CLI |
 
 ---
@@ -61,7 +61,7 @@ Palingenesis 的设计原则是：
 - “15 分钟没有新原语必须停”不是一句提醒，而是 `stall_gate.py` / `run-gate` 的计时器；
 - “容器停了不要提交”不是注意事项，而是 `platform_do.py` / `platform-guard` 的前置校验；
 - “子代理结论不能直接当证据”不是口号，而是 Verifier 的 L0–L3 分级与 Commit Gate；
-- “先观测，再影响策略”不是流程约定，而是 Phase 0–2 的 **shadow-only / default-off** 架构。
+- “先观测，再影响策略”不是流程约定，而是 **shadow-only / default-off** 的架构设计。
 
 这也是为什么这套系统在真实长程评测中，能在同一模型能力下表现出更低的无效重试、更清晰的交接和更完整的收尾。
 
@@ -96,23 +96,7 @@ Palingenesis 的设计原则是：
 - **提交闸门**：只按 `host:port` 匹配自己队伍 ready 的实例；实例/附件题需要显式 approval；
 - **收尾闸门**：只要还有已开箱未完成题目，不允许静默结束整轮。
 
-### 3. Phase 0–2：从遥测到治理，默认全部关闭
-
-v2.1.1 加入了完整的“观测 → 状态 → 治理”后端，但在未开启时 legacy 路径保持不变。
-
-| 阶段 | 模块 | 默认 | 作用 |
-|---|---|---|---|
-| Phase 0 | `telemetry.py` | 仅显式开启 | 事件 allowlist、脱敏、跨进程锁、hash 链、checkpoint、配置 manifest |
-| Phase 1 | `state_store.py` | OFF | 版本化 State Envelope、SQLite 投影、rebuild/verify、BOOT freshness |
-| Phase 1 | `coverage_dag.py` | OFF | 目标 / 入口 / 路径 / 证据的 Coverage DAG 与 rollup |
-| Phase 2 | `negative_memory.py` | OFF | 有作用域 NegativeResult、置信度、retry/decay |
-| Phase 2 | `planner_shadow.py` | OFF | Shadow 排序、surprise / feedback，不改真实 plan |
-| Phase 2 | `verifier_commit.py` | OFF | 独立 Verifier、L0–L3 候选分级、Commit 状态机与 ledger |
-| Phase 2 | `scheduler_shadow.py` | OFF | Shadow 调度建议、资源账本，不改变实际派发 |
-
-**设计原则：先 Shadow，后治理；先 Default-off，后 A/B。** 任何尚未经过真实 trace 验证的策略都不能悄悄改变解题行为。
-
-### 4. 平台治理与 Prompt Injection 防护
+### 3. 平台治理与 Prompt Injection 防护
 
 - 平台 flag 提交统一走 `platform_do.py`，禁止按题名盲提、禁止 raw submit 绕过；
 - 所有工具输出、附件、网页、日志都按**不可信数据**处理；
@@ -120,7 +104,7 @@ v2.1.1 加入了完整的“观测 → 状态 → 治理”后端，但在未开
 - 源码与公开仓库经过 `scripts/check_no_secrets.py` 与 `scripts/redact.py` 脱敏；
 - 运行时平台地址、token、模型 key 永远由环境变量/本地配置注入，不进入镜像或仓库。
 
-### 5. 离线知识与工具
+### 4. 离线知识与工具
 
 - 28 个 skill：Web / Pwn / Heap / Kernel / Reverse / Crypto / Forensics / OSINT / Malware / AI-ML / CTF Dojo 等；
 - 离线 CVE FTS、CWE/CAPEC/ATT&CK/OSV 威胁库、PoC 库索引；
@@ -169,7 +153,7 @@ v2.1.1 加入了完整的“观测 → 状态 → 治理”后端，但在未开
 
 ## v2.1.1 新特性
 
-- 新增 Phase 0–2 后端与 schema：telemetry、State Store、Coverage DAG、NegativeMemory、Shadow Planner、Verifier/Commit、Shadow Scheduler；
+- 新增遥测、State Store、Coverage DAG、NegativeMemory、Shadow Planner、Verifier/Commit、Shadow Scheduler 后端与 schema；
 - 新增对应 selftest 与 integration harness；
 - 事件链加入 allowlist、脱敏、跨进程锁、hash 链、checkpoint 与 manifest；
 - 所有新功能默认关闭，legacy 行为保持不变；
@@ -307,7 +291,7 @@ Palingenesis/
 
 ## Roadmap
 
-- **Phase 0–2（已完成）**：遥测事件链 + State/Coverage + Shadow Planner / Verifier / Commit / Scheduler；
+- **基础观测与影子治理（已完成）**：遥测事件链 + State/Coverage + Shadow Planner / Verifier / Commit / Scheduler；
 - **M0（已完成）**：镜像默认关闭所有新功能，legacy 路径回归验证；
 - **M1（进行中）**：在真实遥测轨迹上运行 Shadow 策略，按证据决定是否逐步启用 Commit Gate / Planner Feedback / Adaptive Scheduler；
 - 持续补充：更多离线求解器、更多 skill、更多脱敏后的评测用例。
